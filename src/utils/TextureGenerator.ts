@@ -1,13 +1,17 @@
 import * as PIXI from 'pixi.js';
 import { EnemyType, VISUAL_REGISTRY } from '../VisualRegistry';
+import { drawVirus } from './VirusArt';
 import { TILE_SIZE } from '../systems/MapManager';
 import { TowerType, TOWER_CONFIGS } from '../entities/Tower';
 
 export class TextureGenerator {
     private static instance: TextureGenerator;
     public basePlateTexture!: PIXI.Texture;
-    public enemyTextures: Map<EnemyType, PIXI.Texture> = new Map();
+    public enemyTextures: Map<EnemyType, [PIXI.Texture, PIXI.Texture]> = new Map();
     public towerChassisTextures: Map<TowerType, PIXI.Texture> = new Map();
+
+    private projectileTextures: Map<TowerType, PIXI.Texture> = new Map();
+    private isGenerated = false;
 
     private constructor() {}
 
@@ -18,7 +22,16 @@ export class TextureGenerator {
         return TextureGenerator.instance;
     }
 
+    /** Textures are built once and shared by every game session. */
     public generate(app: PIXI.Application) {
+        if (this.isGenerated) return;
+        this.isGenerated = true;
+
+        const bake = (g: PIXI.Graphics) => {
+            const texture = app.renderer.generateTexture(g);
+            g.destroy();
+            return texture;
+        };
         // --- 1. REINFORCED BASE PLATE ---
         const bg = new PIXI.Graphics();
         const s = 18; 
@@ -29,7 +42,7 @@ export class TextureGenerator {
             {x: -s*0.4, y: s}, {x: -s, y: s*0.4}
         ]).fill({ color: 0x0a0a0a }).stroke({ width: 2, color: 0x333333 });
         bg.rect(-s*0.5, -s*0.5, s, s).stroke({ width: 1, color: 0x1a1a1a });
-        this.basePlateTexture = app.renderer.generateTexture(bg);
+        this.basePlateTexture = bake(bg);
 
         // --- 2. UNIQUE CHASSIS ASSEMBLIES ---
         const towerTypes = [
@@ -86,72 +99,49 @@ export class TextureGenerator {
                     g.circle(0, 0, 4).fill(color);
                     break;
             }
-            this.towerChassisTextures.set(type, app.renderer.generateTexture(g));
+            this.towerChassisTextures.set(type, bake(g));
         });
 
-        // --- 3. ENEMY TEXTURES ---
-        const enemyTypes = [
-            EnemyType.GLIDER, EnemyType.STRIDER, EnemyType.BEHEMOTH, 
-            EnemyType.FRACTAL, EnemyType.PHANTOM, EnemyType.WORM, EnemyType.BOSS
-        ];
+        // --- 3. ENEMY TEXTURES (pixel art, two frames) ---
+        for (const type of Object.keys(VISUAL_REGISTRY).map(Number) as EnemyType[]) {
+            const pixel = VISUAL_REGISTRY[type].boss ? 4.5 : 2.2;
+            const frames = ([0, 1] as const).map(frame => {
+                const g = new PIXI.Graphics();
+                drawVirus(type, frame, VISUAL_REGISTRY[type].color, (x, y, w, colour) => {
+                    g.rect(x * pixel, y * pixel, w * pixel, pixel).fill(colour);
+                });
+                return bake(g);
+            });
+            this.enemyTextures.set(type, frames as [PIXI.Texture, PIXI.Texture]);
+        }
 
-        enemyTypes.forEach(type => {
-            const config = VISUAL_REGISTRY[type];
-            const eg = new PIXI.Graphics();
-            const es = 12;
-            const color = config.color;
-
-            switch(type) {
-                case EnemyType.GLIDER:
-                    eg.poly([{x:0, y:-es*1.4}, {x:es, y:es}, {x:0, y:es*0.4}, {x:-es, y:es}]).fill({ color, alpha: 0.8 }).stroke({ width: 2, color: 0xffffff });
+        // --- 4. PROJECTILE TEXTURES ---
+        towerTypes.forEach(type => {
+            const color = TOWER_CONFIGS[type].color;
+            const g = new PIXI.Graphics();
+            switch (type) {
+                case TowerType.ROCKET_BATTERY:
+                    g.rect(-4, -2, 8, 4).fill(0x333333);
+                    g.rect(4, -1, 2, 2).fill(color);
+                    g.circle(-4, 0, 2).fill(0xff6600);
                     break;
-                case EnemyType.STRIDER:
-                    eg.poly([
-                        {x:-es, y:-es*0.5}, {x:0, y:-es}, {x:es, y:-es*0.5},
-                        {x:es, y:es*0.5}, {x:0, y:es}, {x:-es, y:es*0.5}
-                    ]).fill({ color, alpha: 0.8 }).stroke({ width: 2, color: 0xffffff });
-                    eg.circle(0, 0, es*0.4).fill(0xffffff);
+                case TowerType.STASIS_FIELD:
+                    g.circle(0, 0, 4).fill({ color, alpha: 0.5 }).stroke({ width: 1, color: 0xffffff });
                     break;
-                case EnemyType.BEHEMOTH:
-                    eg.rect(-es, -es, es*2, es*2).fill({ color, alpha: 0.9 }).stroke({ width: 3, color: 0xffffff });
-                    eg.rect(-es*0.5, -es*0.5, es, es).stroke({ width: 1, color: 0x000000 });
-                    break;
-                case EnemyType.FRACTAL:
-                    for(let i=0; i<4; i++) {
-                        const rot = (Math.PI/2) * i;
-                        eg.rect(Math.cos(rot)*es - 2, Math.sin(rot)*es - 2, 4, 14).fill(color);
-                    }
-                    eg.poly([{x:-es, y:0}, {x:0, y:-es}, {x:es, y:0}, {x:0, y:es}]).fill(0xffffff);
-                    break;
-                case EnemyType.PHANTOM:
-                    eg.circle(0, 0, es).stroke({ width: 2, color, alpha: 0.4 });
-                    eg.circle(0, 0, es*0.6).stroke({ width: 2, color, alpha: 0.7 });
-                    eg.circle(0, 0, 3).fill(0xffffff);
-                    break;
-                case EnemyType.WORM:
-                    for(let x of [-es, 0, es]) {
-                        eg.circle(x, 0, es*0.6).fill(color).stroke({ width: 1, color: 0xffffff });
-                    }
-                    break;
-                case EnemyType.BOSS:
-                    const bs = es * 2;
-                    eg.poly([
-                        {x:-bs, y:-bs*0.5}, {x:-bs*0.5, y:-bs}, {x:bs*0.5, y:-bs}, {x:bs, y:-bs*0.5},
-                        {x:bs, y:bs*0.5}, {x:bs*0.5, y:bs}, {x:-bs*0.5, y:bs}, {x:-bs, y:bs*0.5}
-                    ]).fill({ color: 0xff3300 }).stroke({ width: 4, color: 0xffffff });
-                    eg.circle(0, 0, bs*0.6).fill(0x000000).stroke({ width: 2, color: 0xffffff });
-                    eg.circle(0, 0, bs*0.3).fill(0xffffff);
+                case TowerType.RAIL_CANNON:
+                    g.rect(-6, -1, 12, 2).fill(color);
                     break;
                 default:
-                    eg.circle(0, 0, es).fill(color).stroke({ width: 2, color: 0xffffff, alpha: 0.5 });
+                    g.circle(0, 0, 3).fill(color);
             }
-            this.enemyTextures.set(type, app.renderer.generateTexture(eg));
+            this.projectileTextures.set(type, bake(g));
         });
     }
 
     public getTowerBaseTexture(): PIXI.Texture { return this.basePlateTexture; }
     public getTowerChassisTexture(type: TowerType): PIXI.Texture { return this.towerChassisTextures.get(type)!; }
-    public getEnemyTexture(type: EnemyType): PIXI.Texture { return this.enemyTextures.get(type)!; }
+    public getProjectileTexture(type: TowerType): PIXI.Texture { return this.projectileTextures.get(type)!; }
+    public getEnemyTextures(type: EnemyType): [PIXI.Texture, PIXI.Texture] { return this.enemyTextures.get(type)!; }
     
     public getGridTexture(app: PIXI.Application): PIXI.Texture {
         const g = new PIXI.Graphics();

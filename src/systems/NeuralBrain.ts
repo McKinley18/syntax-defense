@@ -68,7 +68,6 @@ export class NeuralBrain {
                 }
             }
         }
-        console.log(`[Neural Brain] Grid Mapped (14 Rows). Playable Nodes: ${this.availableNodes.size}`);
     }
 
     public isNodeAvailable(x: number, y: number): boolean {
@@ -77,6 +76,10 @@ export class NeuralBrain {
 
     public occupyNode(x: number, y: number) {
         this.availableNodes.delete(`${x},${y}`);
+    }
+
+    public releaseNode(x: number, y: number) {
+        this.availableNodes.add(`${x},${y}`);
     }
 
     public get themeName(): string {

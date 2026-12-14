@@ -24,7 +24,7 @@ export const StudioSplash: React.FC = () => {
         const t4 = setTimeout(() => {
             if (!hasTransitioned.current) {
                 hasTransitioned.current = true;
-                StateManager.instance.recordIntroSeen(); // PERSIST JOURNEY
+                StateManager.instance.setPrefs({ skipCinematics: true }); // PERSIST JOURNEY
                 StateManager.instance.transitionTo(AppState.MAIN_MENU);
             }
         }, 6200);

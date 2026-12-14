@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { StateManager, AppState } from '../core/StateManager';
 import { MenuBackground } from './MenuBackground';
 import { AudioManager } from '../systems/AudioManager';
@@ -8,41 +8,31 @@ import { MusicManager } from '../systems/MusicManager';
  * SYSTEM DIAGNOSTICS v86.0: Enhanced Operator Interface
  * IMPLEMENTS: Dual-Audio Sliders, Track Selection, and Session Resets.
  */
-export const SystemDiagnostics: React.FC = () => {
-    const [sfxVolume, setSfxVolume] = useState(AudioManager.getInstance().sfxVolume * 100);
-    const [musicVolume, setMusicVolume] = useState(0.35 * 100); // Default from MusicManager
-    const [uiScale, setUiScale] = useState(StateManager.instance.uiScale);
-    const [skipIntro, setSkipIntro] = useState(StateManager.instance.skipCinematics);
-    const [tutEnabled, setTutEnabled] = useState(!StateManager.instance.hasSeenTutorial);
+export const SystemDiagnostics: React.FC<{ onClose?: () => void }> = ({ onClose }) => {
+    const prefs = StateManager.instance.prefs;
+    const [sfxVolume, setSfxVolume] = useState(Math.round(prefs.sfxVolume * 100));
+    const [musicVolume, setMusicVolume] = useState(Math.round(prefs.musicVolume * 100));
+    const [skipIntro, setSkipIntro] = useState(prefs.skipCinematics);
     const [enabledTracks, setEnabledTracks] = useState([...MusicManager.getInstance().enabledTracks]);
 
-    const trackNames = [
-        "CORE_LOGIC",
-        "NEON_BREACH",
-        "LIQUID_DATA",
-        "VOID_SIGNAL",
-        "GRID_RUNNER"
-    ];
+    const trackNames = MusicManager.trackNames;
 
     const handleBack = () => {
         AudioManager.getInstance().playUiClick();
-        StateManager.instance.transitionTo(AppState.MAIN_MENU);
+        if (onClose) onClose();
+        else StateManager.instance.transitionTo(AppState.MAIN_MENU);
     };
 
     const updateSfxVolume = (val: number) => {
         setSfxVolume(val);
-        AudioManager.getInstance().sfxVolume = val / 100;
+        StateManager.instance.setPrefs({ sfxVolume: val / 100 });
         AudioManager.getInstance().playUiClick();
     };
 
     const updateMusicVolume = (val: number) => {
         setMusicVolume(val);
-        MusicManager.getInstance().setVolume(val / 100);
-    };
-
-    const updateScale = (val: number) => {
-        setUiScale(val);
-        StateManager.instance.setUiScale(val);
+        StateManager.instance.setPrefs({ musicVolume: val / 100 });
+        MusicManager.getInstance().refreshVolume();
     };
 
     const toggleTrack = (id: number) => {
@@ -58,14 +48,12 @@ export const SystemDiagnostics: React.FC = () => {
 
     const toggleIntro = (val: boolean) => {
         setSkipIntro(val);
-        StateManager.instance.skipCinematics = val;
-        localStorage.setItem('syndef_skip_cinematics', val ? 'true' : 'false');
+        StateManager.instance.setPrefs({ skipCinematics: val });
         AudioManager.getInstance().playUiClick();
     };
 
     const resetTutorial = () => {
-        StateManager.instance.resetTutorial();
-        setTutEnabled(true);
+        StateManager.instance.setPrefs({ hasSeenTutorial: false });
         AudioManager.getInstance().playTerminalCommand();
     };
 
@@ -73,11 +61,11 @@ export const SystemDiagnostics: React.FC = () => {
 
     return (
         <div className="system-diagnostics" style={{
-            position: 'fixed', inset: 0, zIndex: 100, backgroundColor: '#000',
+            position: 'fixed', inset: 0, zIndex: 50000, backgroundColor: '#000',
             display: 'flex', fontFamily: "'Courier New', Courier, monospace",
             alignItems: 'center', justifyContent: 'center'
         }}>
-            <MenuBackground />
+            {!onClose && <MenuBackground />}
             
             <div style={{ 
                 width: 'min(90vw, 65rem)',

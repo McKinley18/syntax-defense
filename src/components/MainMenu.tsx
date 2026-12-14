@@ -88,12 +88,12 @@ export const MainMenu: React.FC = () => {
             ext: '.SAV',
             status: 'LOAD', 
             action: () => { 
-                const data = StateManager.instance.loadGame();
-                if (data) StateManager.instance.transitionTo(AppState.GAME_PREP);
+                const s = StateManager.instance;
+                if (s.loadGame()) s.transitionTo(s.gameMode === 'HARDCORE' ? AppState.WAVE_COMPLETED : AppState.GAME_PREP);
             },
             disabled: !StateManager.instance.hasSaveData()
         },
-        { label: 'HARDCORE_INFILTRATION', ext: '.SYS', status: 'EXTREME', action: () => { StateManager.instance.resetSession('HARDCORE'); StateManager.instance.currentWave = 1; StateManager.instance.transitionTo(AppState.WAVE_COMPLETED); }},
+        { label: 'HARDCORE_INFILTRATION', ext: '.SYS', status: 'EXTREME', action: () => { StateManager.instance.resetSession('HARDCORE'); StateManager.instance.transitionTo(AppState.WAVE_COMPLETED); }},
         { label: 'SYSTEM ARCHIVE', ext: '.DB', status: 'DATA', action: () => StateManager.instance.transitionTo(AppState.ARCHIVE) },
         { label: 'SYSTEM DIAGNOSTICS', ext: '.CFG', status: 'ADMIN', action: () => StateManager.instance.transitionTo(AppState.DIAGNOSTICS) }
     ];

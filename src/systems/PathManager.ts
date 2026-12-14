@@ -1,134 +1,92 @@
 import * as PIXI from 'pixi.js';
-import { NeuralBrain } from './NeuralBrain';
+import { MacroCell } from '../core/Level';
 
-export interface GridCoord {
-    x: number;
-    y: number;
-}
+export interface GridCoord { x: number; y: number; }
 
-export interface PathTransform {
-    x: number;
-    y: number;
-    rotation: number;
+interface Segment {
+    start: number;      // distance from the beginning of the path
+    length: number;
+    angle: number;
+    from: PIXI.Point;
+    to: PIXI.Point;
+    fromN: PIXI.Point;  // sideways direction at each end, mitred at corners
+    toN: PIXI.Point;
 }
 
 /**
- * PATH MANAGER v84.3: Parametric Spline Engine (FIXED)
- * THE REBUILD: Replaces discrete grid-chasing with a continuous mathematical spine.
- * Guaranteed: Zero desync, 100% abreast formation, absolute 2-grid restriction.
+ * PATH MANAGER
+ * Turns a level's path into grid cells and a continuous line for units to follow.
+ * Lane offsets are mitred at corners, so units turn without jumping sideways.
  */
 export class PathManager {
     public pathCells: GridCoord[] = [];
-    public startNodePos: PIXI.Point = new PIXI.Point(0, 0);
-    public endNodePos: PIXI.Point = new PIXI.Point(0, 0);
-    
-    // Legacy arrays kept for dependency safety during rebuild
-    public lane0: GridCoord[] = []; 
-    public lane1: GridCoord[] = []; 
-    
+    public startNodePos = new PIXI.Point(0, 0);
+    public endNodePos = new PIXI.Point(0, 0);
+    public totalLength = 0;
+
     private readonly TILE_SIZE = 40;
-    private segments: any[] = [];
-    public totalLength: number = 0;
+    private segments: Segment[] = [];
 
-    constructor() {}
-
-    public generatePath(waveNumber: number) {
+    public setPath(path: MacroCell[]) {
+        const T = this.TILE_SIZE;
         this.pathCells = [];
-        this.segments = [];
-        this.totalLength = 0;
-        
-        // 1. MACRO TOPOLOGY
-        let curMX = 0;
-        let curMR = 1 + Math.floor(Math.random() * 5); 
-        const macroPath: {mx: number, mr: number}[] = [{mx: curMX, mr: curMR}];
-
-        while (curMX < 19) {
-            const run = 2 + Math.floor(Math.random() * 4);
-            for (let i = 0; i < run && curMX < 19; i++) {
-                curMX++;
-                macroPath.push({ mx: curMX, mr: curMR });
-            }
-            if (curMX < 19) {
-                let nextMR = curMR;
-                while (Math.abs(nextMR - curMR) < 2) nextMR = 1 + Math.floor(Math.random() * 5);
-                const step = nextMR > curMR ? 1 : -1;
-                while (curMR !== nextMR) {
-                    curMR += step;
-                    macroPath.push({ mx: curMX, mr: curMR });
-                }
+        for (const m of path) {
+            for (let ix = 0; ix < 2; ix++) {
+                for (let iy = 0; iy < 2; iy++) this.pathCells.push({ x: m.mx * 2 + ix, y: m.mr * 2 + 1 + iy });
             }
         }
 
-        // 2. VISUAL GRID REGISTRATION
-        macroPath.forEach(m => {
-            const bx = m.mx * 2; const by = m.mr * 2 + 1;
-            for(let ix=0; ix<2; ix++) {
-                for(let iy=0; iy<2; iy++) {
-                    const cx = bx + ix; const cy = by + iy;
-                    if (!this.pathCells.some(c => c.x === cx && c.y === cy)) {
-                        this.pathCells.push({ x: cx, y: cy });
-                    }
-                }
-            }
+        const centre = (m: MacroCell) => new PIXI.Point((m.mx * 2 + 1) * T, (m.mr * 2 + 2) * T);
+        const raw = path.map(centre);
+        raw.unshift(new PIXI.Point(-T, raw[0].y)); // units enter from off-screen
+        raw[raw.length - 1].x = Math.min(raw[raw.length - 1].x, 1520);
+
+        // Keep only the corners.
+        const points = raw.filter((p, i) => {
+            if (i === 0 || i === raw.length - 1) return true;
+            const a = raw[i - 1], b = raw[i + 1];
+            return !((a.x === p.x && p.x === b.x) || (a.y === p.y && p.y === b.y));
         });
 
-        // 3. CONTINUOUS SPINE CALCULATION
-        const waypoints: PIXI.Point[] = macroPath.map(m => new PIXI.Point(
-            (m.mx * 2 + 1) * this.TILE_SIZE, 
-            (m.mr * 2 + 2) * this.TILE_SIZE
-        ));
+        const normals = points.slice(1).map((p, i) => {
+            const dx = p.x - points[i].x, dy = p.y - points[i].y, l = Math.hypot(dx, dy);
+            return new PIXI.Point(-dy / l, dx / l);
+        });
+        const at = (i: number) => {
+            const a = normals[i - 1], b = normals[i];
+            if (!a) return b;
+            if (!b) return a;
+            return new PIXI.Point(a.x + b.x, a.y + b.y);
+        };
 
-        // THE REPAIR: Ensure the last waypoint isn't at the very edge
-        if (waypoints[waypoints.length - 1].x > 1520) {
-            waypoints[waypoints.length - 1].x = 1520;
+        this.segments = [];
+        this.totalLength = 0;
+        for (let i = 0; i < points.length - 1; i++) {
+            const from = points[i], to = points[i + 1];
+            const length = Math.hypot(to.x - from.x, to.y - from.y);
+            this.segments.push({
+                start: this.totalLength, length, from, to,
+                angle: Math.atan2(to.y - from.y, to.x - from.x),
+                fromN: at(i), toN: at(i + 1)
+            });
+            this.totalLength += length;
         }
-
-        for (let i = 0; i < waypoints.length - 1; i++) {
-            const p1 = waypoints[i];
-            const p2 = waypoints[i+1];
-            const dx = p2.x - p1.x;
-            const dy = p2.y - p1.y;
-            const length = Math.sqrt(dx*dx + dy*dy);
-            
-            if (length > 0) {
-                this.segments.push({
-                    start: p1,
-                    end: p2,
-                    length: length,
-                    cumulativeDist: this.totalLength,
-                    angle: Math.atan2(dy, dx)
-                });
-                this.totalLength += length;
-            }
-        }
-
-        // 4. ANCHOR SYNCHRONIZATION
-        this.startNodePos.set(0, waypoints[0].y);
-        const lastWP = waypoints[waypoints.length - 1];
-        this.endNodePos.set(lastWP.x, lastWP.y);
-
-        NeuralBrain.getInstance().mapGridAvailability(40, 14, this.pathCells);
+        this.startNodePos.set(0, points[0].y);
+        this.endNodePos.copyFrom(points[points.length - 1]);
     }
 
-    public getTransformAtDistance(distance: number): PathTransform {
-        if (distance <= 0) return { x: 0, y: this.startNodePos.y, rotation: 0 };
-        
-        let seg = this.segments[0];
-        for (let i = 0; i < this.segments.length; i++) {
-            if (distance < this.segments[i].cumulativeDist + this.segments[i].length) {
-                seg = this.segments[i];
-                break;
-            }
-            seg = this.segments[i];
-        }
+    /** Segment containing a distance. Units only move forward, so they pass their last index. */
+    public segmentAt(distance: number, from: number): number {
+        let i = from;
+        while (i < this.segments.length - 1 && distance >= this.segments[i].start + this.segments[i].length) i++;
+        return i;
+    }
 
-        const localDist = distance - seg.cumulativeDist;
-        const ratio = Math.min(1, localDist / seg.length);
-        
-        return {
-            x: seg.start.x + (seg.end.x - seg.start.x) * ratio,
-            y: seg.start.y + (seg.end.y - seg.start.y) * ratio,
-            rotation: seg.angle
-        };
+    public place(target: PIXI.Container, distance: number, index: number, offset: number): number {
+        const s = this.segments[index];
+        const t = Math.max(0, Math.min(1, (distance - s.start) / s.length));
+        target.x = s.from.x + (s.to.x - s.from.x) * t + (s.fromN.x + (s.toN.x - s.fromN.x) * t) * offset;
+        target.y = s.from.y + (s.to.y - s.from.y) * t + (s.fromN.y + (s.toN.y - s.fromN.y) * t) * offset;
+        return s.angle;
     }
 }

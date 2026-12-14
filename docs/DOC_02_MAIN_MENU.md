@@ -10,8 +10,9 @@
 - **Container:** High-fidelity black window (`rgba(0,0,0,0.92)`) with technical border.
 - **Interactive Units:** Multi-layered buttons with secondary log-metadata labels.
 - **Navigation:**
-  - `INFILTRATE CORE`: Triggers `NeuralBrain.initializeSession()`.
-  - `RESUME SESSION`: Restores Archive safe-state.
+  - `INFILTRATE CORE`: Starts a new standard game with a new random seed.
+  - `RESUME SESSION`: Restarts the saved level with the same map, enemies and credits.
+  - `HARDCORE_INFILTRATION`: 25% more enemies, 10% more credits, no preparation time.
 
 ## III. DYNAMIC METADATA
 - **System Vitals:** Top right (Uptime, Entropy, Threat).

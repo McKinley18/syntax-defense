@@ -1,6 +1,6 @@
 # [03] TACTICAL_ENVIRONMENT: MASTER_LAYOUT_BLUEPRINT
 
-## I. PHYSICAL TOPOGRAPHY (V1.6.0)
+## I. PHYSICAL TOPOGRAPHY (V1.7.0)
 - **Grid Resolution:** 40 Columns x 14 Rows.
 - **Node Matrix:** 560 logical nodes.
 - **Scaling Law:** Full-Surface Stretch (Independent X/Y).
@@ -18,7 +18,10 @@
 - **Parallel Separation:** Minimum 1-grid square empty buffer between parallel segments.
 - **Visuals:** Solid black mask erasing internal grid lines with sharp cyan side-borders.
 
+- **Randomization:** A new path is generated for every level from the game seed and level number.
+- **Rebuild Rule:** All towers are cleared when a new level is laid out.
+
 ## IV. UNIT TRAVERSAL
-- **Formation:** Atomic Pair-Spawning (Zero Stagger).
-- **Alignment:** Perpendicular vector offsets (+/- 18px).
+- **Formation:** Pairs of the same type. Each unit then moves at its own type's speed. Bosses travel alone.
+- **Alignment:** Perpendicular offsets (+/- 20px), mitred at corners so units turn without jumping.
 - **Scale:** Reduced 14px virus profile for spacious combat feel.

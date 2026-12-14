@@ -1,79 +1,74 @@
-export enum EnemyType { GLIDER, STRIDER, BEHEMOTH, FRACTAL, PHANTOM, WORM, BOSS }
+export enum EnemyType {
+    GLIDER, STRIDER, BEHEMOTH, FRACTAL, PHANTOM, WORM,
+    BOSS_CRUSHER, BOSS_ROOTKIT, BOSS_FORKBOMB, BOSS_RANSOMWARE
+}
 
 export interface EnemyConfig {
     hp: number;
     speed: number;
     color: number;
     name: string;
-    threat: number; 
-    reward: number; 
+    reward: number; // relative share of the level's kill credits
+    trait: string;  // one line shown to the player
+    armor?: number; // taken off every hit, except from weapons that pierce armour
+    regen?: number; // health per frame, once it has not been hit for a second
+    cloak?: { every: number; for: number }; // frames: cannot be targeted for part of each cycle
+    splitsInto?: { type: EnemyType; count: number };
+    boss?: { taunt: string };
 }
 
 /**
- * VISUAL REGISTRY v86.5: Economic Rebalance
- * REBUILD PAYOUTS: Rewards increased to support full wave rebuilding.
+ * ENEMY STATS
+ * These never change during a game. Difficulty comes from more waves and units.
  */
 export const VISUAL_REGISTRY: Record<EnemyType, EnemyConfig> = {
     [EnemyType.GLIDER]: {
-        hp: 24,
-        speed: 1.8,
-        color: 0x00ffff,
-        name: "GLIDER_SCRIPT",
-        threat: 15,
-        reward: 12  // Increased from 6
+        hp: 24, speed: 1.8, color: 0x00ffff, name: "GLIDER", reward: 12,
+        trait: "Fast and fragile. Comes in swarms."
     },
     [EnemyType.STRIDER]: {
-        hp: 55,
-        speed: 1.3,
-        color: 0x00ff66,
-        name: "LOGIC_STRIDER",
-        threat: 35,
-        reward: 25  // Increased from 15
+        hp: 55, speed: 1.3, color: 0x00ff66, name: "STRIDER", reward: 25,
+        trait: "No tricks. It just keeps walking."
     },
     [EnemyType.BEHEMOTH]: {
-        hp: 280,
-        speed: 0.6,
-        color: 0xff00ff,
-        name: "DATA_FORTRESS",
-        threat: 100,
-        reward: 80  // Increased from 45
+        hp: 280, speed: 0.6, color: 0xff00ff, name: "BEHEMOTH", reward: 80, armor: 8,
+        trait: "Armored. Weak hits barely scratch it."
     },
     [EnemyType.FRACTAL]: {
-        hp: 90,
-        speed: 1.5,
-        color: 0xffff00,
-        name: "FRACTAL_MALWARE",
-        threat: 50,
-        reward: 40  // Increased from 25
+        hp: 90, speed: 1.5, color: 0xffff00, name: "FRACTAL", reward: 40,
+        splitsInto: { type: EnemyType.GLIDER, count: 2 },
+        trait: "Splits into 2 Gliders when killed."
     },
     [EnemyType.PHANTOM]: {
-        hp: 45,
-        speed: 2.4,
-        color: 0xffffff,
-        name: "PHANTOM_LINK",
-        threat: 80,
-        reward: 60  // Increased from 35
+        hp: 45, speed: 2.4, color: 0xbbccff, name: "PHANTOM", reward: 60, cloak: { every: 150, for: 45 },
+        trait: "Fades out. Towers cannot aim at it while faded."
     },
     [EnemyType.WORM]: {
-        hp: 140,
-        speed: 1.0,
-        color: 0x0066ff,
-        name: "SEGMENT_PARASITE",
-        threat: 60,
-        reward: 50  // Increased from 30
+        hp: 140, speed: 1.0, color: 0xff8855, name: "WORM", reward: 50, regen: 0.4,
+        trait: "Heals itself when it is left alone."
     },
-    [EnemyType.BOSS]: {
-        hp: 3500,
-        speed: 0.4,
-        color: 0xff3300,
-        name: "KERNEL_CRUSHER",
-        threat: 1000,
-        reward: 1500 // Significant boss payout
+    [EnemyType.BOSS_CRUSHER]: {
+        hp: 3500, speed: 0.4, color: 0xff3300, name: "KERNEL_CRUSHER", reward: 400,
+        trait: "Calls 2 Striders each time it loses a quarter of its health.",
+        boss: { taunt: "I CAN HEAR YOUR FAN SPINNING." }
+    },
+    [EnemyType.BOSS_ROOTKIT]: {
+        hp: 6000, speed: 0.45, color: 0x8844ff, name: "ROOTKIT", reward: 400, cloak: { every: 360, for: 100 },
+        trait: "Vanishes again and again. Blasts and rail shots still hit it.",
+        boss: { taunt: "I WAS HERE BEFORE YOU LOGGED IN." }
+    },
+    [EnemyType.BOSS_FORKBOMB]: {
+        hp: 8000, speed: 0.4, color: 0x66dd00, name: "FORK_BOMB", reward: 400,
+        splitsInto: { type: EnemyType.BEHEMOTH, count: 4 },
+        trait: "Bursts into 4 Behemoths when killed.",
+        boss: { taunt: "THERE IS ONLY ONE OF ME. FOR NOW." }
+    },
+    [EnemyType.BOSS_RANSOMWARE]: {
+        hp: 10000, speed: 0.4, color: 0xffbb00, name: "RANSOMWARE", reward: 400, armor: 8,
+        trait: "Armored. Locks the nearest tower every few seconds.",
+        boss: { taunt: "YOUR TOWERS BELONG TO ME NOW." }
     }
 };
 
-export const COLORS = {
-    CYAN: 0x00ffff,
-    RED: 0xff0000,
-    BACKGROUND: 0x0a0a0a
-};
+/** The order bosses appear in: level 10, 20, 30, 40, then repeating in pairs. */
+export const BOSS_ORDER = [EnemyType.BOSS_CRUSHER, EnemyType.BOSS_ROOTKIT, EnemyType.BOSS_FORKBOMB, EnemyType.BOSS_RANSOMWARE];

@@ -1,4 +1,6 @@
-# 🌌 SYNTAX DEFENSE: Authoritative Technical Blueprint (v48.0)
+# 🌌 SYNTAX DEFENSE: Authoritative Technical Blueprint (v48.1)
+
+> Updated 2026-12-14. Game rules and balance are in `docs/DOC_04_GAMEPLAY_LOGIC.md`.
 
 This document is the definitive master record of the "Syntax Defense" tactical simulation. It contains the hard-locked architectural laws, behavioral scripts, and visual mandates required to reconstruct the simulation with 100% fidelity.
 
@@ -8,25 +10,25 @@ This document is the definitive master record of the "Syntax Defense" tactical s
 - **Grid Resolution:** 40 Columns x 14 Rows logical; 40px native tile size.
 - **Playable Zone:** Logical Rows 1-12 (User Rows 2-13). 
 - **Forbidden Buffers:** Row 0 and Row 13 are strictly prohibited for tactical deployment or pathing.
-- **Scaling Law:** Universal `vh`-based scaling: `document.documentElement.style.fontSize = clamp(10px, 1.8vh, 26px)`. Ensures 100% aspect ratio consistency across mobile/desktop.
+- **Scaling Law:** Root font size is 16px times the average of width/1600 and height/720. The stage stretches independently on X and Y to fill the window.
 - **HUD Geometry:** 4 tiles high (160px); anchored below Row 0. Symmetrical 1-tile outer gutters.
 
 ---
 
 ## 🛤️ 2. TRAVERSAL & PATHING ENGINE (PathManager v47.0)
 - **Path Protocol:** Exactly 2 boxes wide (80px); 100% orthogonal (Zero Diagonals).
-- **Rail Architecture:** Dual discrete parallel rails consisting of the **exact mathematical centers** of every 1x1 grid box in the path.
-- **Abreast formation:** Units move through matching point indices. Since point counts are identical, units round corners in perfect parallel alignment.
+- **Random Maps:** `core/Level.ts` generates a new path for every level from a seed. `PathManager` turns it into a continuous line.
+- **Abreast formation:** Units travel 20px either side of the centre line. Offsets are mitred at corners.
 - **Turn Enforcement:** Connections are strictly tile-to-tile, forcing sharp 90-degree shifts.
 
 ---
 
 ## 👾 3. UNIT BEHAVIOR & VISUALS (Enemy v48.0)
-- **Traversal Logic:** **Overflow Consumption Protocol**. Units snap instantly to grid centers and apply any remaining frame distance to the next waypoint. Mathematically eliminates jitter and "bouncing."
-- **Formation Law:** **5x2 Tactical Blocks**. Spawns 5 rows of abreast pairs with 1200ms row-delays and 5000ms block-delays.
+- **Traversal Logic:** Each unit tracks its own distance along the path and moves at its own type's constant speed. Health never changes between levels.
+- **Formation Law:** Pairs of one type. Each level has several waves, 4 seconds apart. Pairs arrive closer together at higher levels.
 - **Intel Sync:** 1:1 Manifestation. If Intel reports 16 enemies, exactly 8 abreast pairs are enqueued and rendered.
-- **Visual Profile:** 16px "Elite" stealth profile. 
-- **Orientation:** Mathematically locked to the travel vector (Right, Up, Down).
+- **Visual Profile:** Two-frame pixel art from `utils/VirusArt.ts`, about 26px wide. Bosses are 72px. Always drawn upright.
+- **Traits and Bosses:** Each type has its own trait, and every 10th level has a boss. See DOC_04, section IV.
 - **Visibility:** Scale-locked to prevent pulsing animations from overwriting tactical dimensions.
 
 ---
@@ -34,7 +36,7 @@ This document is the definitive master record of the "Syntax Defense" tactical s
 ## ⚔️ 4. COMBAT & DEPLOYMENT (TowerManager v48.0)
 - **Interaction Law:** **Select-and-Commit Build Protocol**. Tap a turret icon in the HUD to arm, tap a grid node to manifest. 
 - **Mapping Precision:** Utilizes PIXI's native `stage.toLocal(e.global)` mapping. 100% accuracy regardless of viewport scaling or centering.
-- **Ballistics Engine:** Active frame-by-frame projectile tracking.
+- **Ballistics Engine:** Projectiles are tracked every frame. Prism Beam and Rail Cannon hit instantly along a line.
 - **Lethality:** Projectiles use high-intensity graphics on Layer 3. Impact detection at `dist < 10px` with 100% weapon-to-target resolution.
 
 ---
@@ -42,6 +44,7 @@ This document is the definitive master record of the "Syntax Defense" tactical s
 ## 🎭 5. ATMOSPHERIC PROTOCOL (MainMenu v48.0)
 - **3D Title:** Tilted 35deg back with `perspective(1000px)`, `rotateX(35deg)`, and `translateZ(50px)`.
 - **Hardware Heartbeat:** Stochastic technical flickers (6s-18s intervals) synchronized across the Title, Background Grid, and Global Illumination.
+- **Background Grid:** Drawn in CSS. Only `Engine` may create a Pixi application.
 - **Anomalies:** Rare red symbol-rotation glitches (8% chance per 9s).
 - **Navigation:** Conditional initialization. Instant restoration from system tabs; cinematic entry only from Studio Splash.
 
@@ -56,6 +59,7 @@ This document is the definitive master record of the "Syntax Defense" tactical s
    - Layer 2: Kernel (Objective)
    - Layer 3: Ballistics (Projectiles)
    - Layer 4: TowerManager (Turret Entities/Ghost)
-4. **Deploy Authority:** Run `npm run dev` in `/Users/mckinley/Desktop/Syndef`.
+   - Layer 5: Effects (Beams and debris)
+4. **Deploy Authority:** Run `npm run dev` in this folder.
 
 **藍図 (BLUEPRINT) STATUS: [AUTHORITATIVE / LOCKED]**

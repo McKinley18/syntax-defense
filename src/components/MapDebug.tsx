@@ -3,6 +3,7 @@ import * as PIXI from 'pixi.js';
 import { Engine } from '../core/Engine';
 import { MapManager, TILE_SIZE, GRID_COLS, GRID_ROWS } from '../systems/MapManager';
 import { PathManager } from '../systems/PathManager';
+import { generateLevel, newSeed } from '../core/Level';
 import { Kernel } from '../entities/Kernel';
 import { StateManager, AppState } from '../core/StateManager';
 
@@ -103,7 +104,7 @@ export const MapDebug: React.FC = () => {
     const regenerate = () => {
         if (!systemsRef.current) return;
         const { map, path, kernel, markerContainer } = systemsRef.current;
-        path.generatePath(Math.floor(Math.random() * 50) + 1); 
+        path.setPath(generateLevel(newSeed(), 1, 'STANDARD').path); 
         map.setPathFromCells(path.pathCells);
         
         // AFFIX KERNEL WITH FORCED SYNC

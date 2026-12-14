@@ -15,6 +15,7 @@ export class MapManager {
     private gridGraphics: PIXI.Graphics;
     private pathGraphics: PIXI.Graphics;
     private borderGraphics: PIXI.Graphics;
+    private corruption = -1;
     
     constructor() {
         this.container = new PIXI.Container();
@@ -28,6 +29,7 @@ export class MapManager {
         this.container.addChild(this.borderGraphics);
         
         this.drawGrid();
+        this.setCorruption(0);
     }
 
     public getContainer() { return this.container; }
@@ -47,8 +49,6 @@ export class MapManager {
 
         // 2. THE SIDE BORDERS (Exterior definition)
         const pathSet = new Set(pathCells.map(c => `${c.x},${c.y}`));
-        this.borderGraphics.stroke({ color: 0x00ffff, width: 2, alpha: 0.8 });
-        
         for (const cell of pathCells) {
             const { x, y } = cell;
             const px = x * TILE_SIZE;
@@ -59,9 +59,16 @@ export class MapManager {
             if (!pathSet.has(`${x - 1},${y}`)) this.borderGraphics.moveTo(px, py).lineTo(px, py + TILE_SIZE);
             if (!pathSet.has(`${x + 1},${y}`)) this.borderGraphics.moveTo(px + TILE_SIZE, py).lineTo(px + TILE_SIZE, py + TILE_SIZE);
         }
+        this.borderGraphics.stroke({ color: 0xffffff, width: 2, alpha: 0.8 });
+    }
 
-        // Always redraw grid for maximum intensity
-        this.drawGrid();
+    /** The grid turns from cyan to red as the Kernel loses integrity. */
+    public setCorruption(amount: number) {
+        if (amount === this.corruption) return;
+        this.corruption = amount;
+        const red = Math.round(255 * amount);
+        const rest = 255 - red;
+        this.gridGraphics.tint = this.borderGraphics.tint = (red << 16) | (rest << 8) | rest;
     }
 
     private drawGrid() {
@@ -74,7 +81,7 @@ export class MapManager {
         for (let y = 0; y <= GRID_ROWS; y++) {
             this.gridGraphics.moveTo(0, y * TILE_SIZE).lineTo(GRID_COLS * TILE_SIZE, y * TILE_SIZE);
         }
-        this.gridGraphics.stroke({ color: 0x00ffff, width: 1.5, alpha: 0.7 });
+        this.gridGraphics.stroke({ color: 0xffffff, width: 1.5, alpha: 0.7 });
 
         // Tactical Node Markers
         for (let x = 0; x < GRID_COLS; x += 5) {
@@ -82,6 +89,6 @@ export class MapManager {
                 this.gridGraphics.rect(x * TILE_SIZE - 2, y * TILE_SIZE - 2, 4, 4);
             }
         }
-        this.gridGraphics.fill({ color: 0x00ffff, alpha: 0.8 });
+        this.gridGraphics.fill({ color: 0xffffff, alpha: 0.8 });
     }
 }

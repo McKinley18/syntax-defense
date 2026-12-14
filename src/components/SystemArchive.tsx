@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { VirusSprite } from './VirusSprite';
 import { StateManager, AppState } from '../core/StateManager';
 import { MenuBackground } from './MenuBackground';
 import { AudioManager } from '../systems/AudioManager';
@@ -53,61 +54,6 @@ const TechIcon: React.FC<{ label: string, color: string }> = ({ label, color }) 
     </div>
 );
 
-// --- ANIMATED SVG CHARACTER ICONS ---
-const ViralIcon: React.FC<{ type: EnemyType, color: string, blurred?: boolean }> = ({ type, color, blurred }) => {
-    const style = blurred ? { filter: 'blur(5px) grayscale(1)', opacity: 0.3 } : {};
-    switch(type) {
-        case EnemyType.GLIDER: return (
-            <svg viewBox="0 0 40 40" width="40" height="40" className="viral-glider" style={style}>
-                <path d="M20 5 L35 32 L20 25 L5 32 Z" fill="transparent" stroke={color} strokeWidth="2" />
-                <path d="M20 12 L28 28 L20 23 L12 28 Z" fill={color} opacity="0.4" />
-            </svg>
-        );
-        case EnemyType.STRIDER: return (
-            <svg viewBox="0 0 40 40" width="40" height="40" className="viral-strider" style={style}>
-                <path d="M20 5 L35 12 L35 28 L20 35 L5 28 L5 12 Z" fill="transparent" stroke={color} strokeWidth="2" />
-                <circle cx="20" cy="20" r="5" fill="#fff" className="pulse-core" />
-                <path d="M20 5 V15 M35 12 L25 18 M35 28 L25 22 M20 35 V25 M5 28 L15 22 M5 12 L15 18" stroke={color} strokeWidth="1" />
-            </svg>
-        );
-        case EnemyType.BEHEMOTH: return (
-            <svg viewBox="0 0 40 40" width="40" height="40" className="viral-behemoth" style={style}>
-                <rect x="8" y="8" width="24" height="24" fill="transparent" stroke={color} strokeWidth="3" />
-                <rect x="14" y="14" width="12" height="12" fill={color} className="tank-core" />
-                <path d="M8 8 L32 32 M32 8 L8 32" stroke={color} strokeWidth="1" opacity="0.5" />
-            </svg>
-        );
-        case EnemyType.FRACTAL: return (
-            <svg viewBox="0 0 40 40" width="40" height="40" className="viral-fractal" style={style}>
-                <path d="M20 2 L24 16 H38 L26 24 L30 38 L20 30 L10 38 L14 24 L2 16 H16 Z" fill="transparent" stroke={color} strokeWidth="2" />
-                <circle cx="20" cy="20" r="4" fill="#fff" />
-            </svg>
-        );
-        case EnemyType.PHANTOM: return (
-            <svg viewBox="0 0 40 40" width="40" height="40" className="viral-phantom" style={style}>
-                <circle cx="20" cy="20" r="15" fill="transparent" stroke={color} strokeWidth="2" strokeDasharray="4 2" />
-                <circle cx="20" cy="20" r="8" fill="transparent" stroke={color} strokeWidth="2" opacity="0.6" />
-                <circle cx="20" cy="20" r="3" fill="#fff" />
-            </svg>
-        );
-        case EnemyType.WORM: return (
-            <svg viewBox="0 0 40 40" width="40" height="40" className="viral-worm" style={style}>
-                <circle cx="10" cy="20" r="6" fill={color} stroke="#fff" strokeWidth="1" className="seg-1" />
-                <circle cx="20" cy="20" r="6" fill={color} stroke="#fff" strokeWidth="1" className="seg-2" />
-                <circle cx="30" cy="20" r="6" fill={color} stroke="#fff" strokeWidth="1" className="seg-3" />
-            </svg>
-        );
-        case EnemyType.BOSS: return (
-            <svg viewBox="0 0 40 40" width="40" height="40" className="viral-boss" style={style}>
-                <path d="M20 2 L38 10 V30 L20 38 L2 30 V10 Z" fill="transparent" stroke="#ff3300" strokeWidth="3" />
-                <circle cx="20" cy="20" r="10" fill="#000" stroke="#fff" strokeWidth="2" />
-                <circle cx="20" cy="20" r="4" fill="#fff" className="boss-eye" />
-            </svg>
-        );
-        default: return null;
-    }
-};
-
 const TurretIcon: React.FC<{ type: TowerType, color: string }> = ({ type, color }) => {
     switch(type) {
         case TowerType.PULSE_NODE: return (
@@ -159,15 +105,6 @@ const DefenseProtocol: React.FC<{ type: TowerType }> = ({ type }) => {
     const cfg = TOWER_CONFIGS[type];
     const color = `#${cfg.color.toString(16).padStart(6, '0')}`;
     
-    // TACTICAL SYNERGY DATA
-    const synergies: Record<number, string> = {
-        [TowerType.PULSE_NODE]: "HIGH_FREQ: Pair with Stasis for early corridor dominance.",
-        [TowerType.ROCKET_BATTERY]: "BURST: Volley of 6 rockets targeting unique viral signatures.",
-        [TowerType.STASIS_FIELD]: "FREEZE: Impacts physically halt progress for 3.0 seconds.",
-        [TowerType.PRISM_BEAM]: "THERMAL: Sustained heat purges WORM parasitic segments.",
-        [TowerType.RAIL_CANNON]: "KINETIC: Bypasses BEHEMOTH armor; requires lead distance.",
-        [TowerType.VOID_PROJECTOR]: "ULTIMATE: Total erasure of any signature in range."
-    };
 
     return (
         <div style={{ padding: '1.2rem', border: '1px solid #00ffff33', background: 'rgba(0,255,255,0.05)' }}>
@@ -177,14 +114,14 @@ const DefenseProtocol: React.FC<{ type: TowerType }> = ({ type }) => {
                 </div>
                 <div>
                     <div style={{ color: '#fff', fontSize: '0.9rem', fontWeight: 900 }}>{cfg.name}_PROTOCOL</div>
-                    <div style={{ color: color, fontSize: '0.6rem', fontWeight: 'bold' }}>UNLOCK_WAVE: {cfg.unlockWave}</div>
+                    <div style={{ color: color, fontSize: '0.6rem', fontWeight: 'bold' }}>UNLOCK_LEVEL: {cfg.unlockLevel}</div>
                 </div>
             </div>
             
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.8rem' }}>
                 <div style={{ padding: '0.6rem', background: 'rgba(0,0,0,0.3)', border: '1px solid #222' }}>
                     <div style={{ fontSize: '0.55rem', color: '#666' }}>LETHALITY</div>
-                    <div style={{ fontSize: '0.8rem', color: '#fff' }}>{cfg.damage} DPS</div>
+                    <div style={{ fontSize: '0.8rem', color: '#fff' }}>{cfg.damage} PER SHOT</div>
                 </div>
                 <div style={{ padding: '0.6rem', background: 'rgba(0,0,0,0.3)', border: '1px solid #222' }}>
                     <div style={{ fontSize: '0.55rem', color: '#666' }}>NETWORK_RADIUS</div>
@@ -194,13 +131,13 @@ const DefenseProtocol: React.FC<{ type: TowerType }> = ({ type }) => {
 
             <div style={{ marginTop: '0.8rem', padding: '0.5rem', background: 'rgba(0,255,255,0.05)', borderLeft: '2px solid var(--neon-cyan)' }}>
                 <div style={{ fontSize: '0.55rem', color: 'var(--neon-cyan)', fontWeight: 900, marginBottom: '2px' }}>TACTICAL_SYNERGY</div>
-                <div style={{ fontSize: '0.65rem', color: '#aaa' }}>{synergies[type]}</div>
+                <div style={{ fontSize: '0.65rem', color: '#aaa' }}>{cfg.effect}</div>
             </div>
         </div>
     );
 };
 
-const ThreatVector: React.FC<{ name: string, type: string, speed: string, armor: string, enemyType: EnemyType, intel: string, weak: string }> = ({ name, type, speed, armor, enemyType, intel, weak }) => {
+const ThreatVector: React.FC<{ enemyType: EnemyType, weak: string }> = ({ enemyType, weak }) => {
     const isDiscovered = StateManager.instance.isDiscovered(enemyType);
     const cfg = VISUAL_REGISTRY[enemyType];
     const color = `#${cfg.color.toString(16).padStart(6, '0')}`;
@@ -209,27 +146,27 @@ const ThreatVector: React.FC<{ name: string, type: string, speed: string, armor:
         <div style={{ padding: '1.2rem', border: `1px solid ${isDiscovered ? '#00ffff33' : '#222'}`, background: isDiscovered ? 'rgba(0,255,255,0.05)' : 'rgba(255,255,255,0.01)', position: 'relative' }}>
             <div style={{ display: 'flex', gap: '1.2rem', alignItems: 'center' }}>
                 <div style={{ width: '3rem', height: '3rem', background: '#000', border: '1px solid #333', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                    <ViralIcon type={enemyType} color={color} blurred={!isDiscovered} />
+                    <VirusSprite type={enemyType} size={40} hidden={!isDiscovered} />
                 </div>
                 <div>
                     <div style={{ color: isDiscovered ? '#fff' : '#444', fontSize: '0.9rem', fontWeight: 900, marginBottom: '0.2rem' }}>
-                        {isDiscovered ? name : 'ENCRYPTED_SIGNATURE'}
+                        {isDiscovered ? cfg.name : 'ENCRYPTED_SIGNATURE'}
                     </div>
-                    <div style={{ color: isDiscovered ? '#00ff66' : '#222', fontSize: '0.6rem', fontWeight: 'bold' }}>CLASS: {isDiscovered ? type : '???' }</div>
+                    <div style={{ color: isDiscovered ? '#00ff66' : '#222', fontSize: '0.6rem', fontWeight: 'bold' }}>CLASS: {isDiscovered ? (cfg.boss ? 'BOSS' : 'VIRUS') : '???'}</div>
                 </div>
             </div>
             
             {isDiscovered ? (
                 <>
                     <div style={{ marginTop: '1rem', padding: '0.6rem', background: 'rgba(0,0,0,0.3)', fontSize: '0.7rem', color: '#aaa', lineHeight: '1.4' }}>
-                        <DecryptedText text={intel} speed={20} />
+                        <DecryptedText text={cfg.trait} speed={20} />
                     </div>
                     <div style={{ marginTop: '0.5rem', fontSize: '0.65rem', color: '#ff3300', fontWeight: 900 }}>
                         WEAKNESS: <span style={{ color: '#fff', fontWeight: 400 }}>{weak}</span>
                     </div>
                     <div style={{ marginTop: '1rem', display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem' }}>
-                        <div style={{ fontSize: '0.55rem', color: '#666' }}>VELOCITY: <span style={{ color: '#aaa' }}>{speed}x</span></div>
-                        <div style={{ fontSize: '0.55rem', color: '#666' }}>INTEGRITY: <span style={{ color: '#aaa' }}>{armor}HP</span></div>
+                        <div style={{ fontSize: '0.55rem', color: '#666' }}>VELOCITY: <span style={{ color: '#aaa' }}>{cfg.speed}x</span></div>
+                        <div style={{ fontSize: '0.55rem', color: '#666' }}>INTEGRITY: <span style={{ color: '#aaa' }}>{cfg.hp}HP</span></div>
                     </div>
                 </>
             ) : (
@@ -341,7 +278,7 @@ export const SystemArchive: React.FC = () => {
                                     <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
                                         <div style={{ display: 'flex', gap: '1rem' }}>
                                             <div style={{ color: 'var(--neon-cyan)', fontWeight: 900 }}>[1]</div>
-                                            <div style={{ fontSize: '0.8rem', color: '#888' }}><span style={{ color: '#fff' }}>CONTAIN_THREAT:</span> Deploy tactical defense protocols across the 40x18 node grid.</div>
+                                            <div style={{ fontSize: '0.8rem', color: '#888' }}><span style={{ color: '#fff' }}>CONTAIN_THREAT:</span> Deploy tactical defense protocols across the 40x14 node grid.</div>
                                         </div>
                                         <div style={{ display: 'flex', gap: '1rem' }}>
                                             <div style={{ color: 'var(--neon-cyan)', fontWeight: 900 }}>[2]</div>
@@ -349,7 +286,7 @@ export const SystemArchive: React.FC = () => {
                                         </div>
                                         <div style={{ display: 'flex', gap: '1rem' }}>
                                             <div style={{ color: 'var(--neon-cyan)', fontWeight: 900 }}>[3]</div>
-                                            <div style={{ fontSize: '0.8rem', color: '#888' }}><span style={{ color: '#fff' }}>SYSTEM_RECOVERY:</span> Endure increasingly sophisticated viral waves until kernel stabilization.</div>
+                                            <div style={{ fontSize: '0.8rem', color: '#888' }}><span style={{ color: '#fff' }}>SYSTEM_RECOVERY:</span> Clear each level. Every level has a new random map, more waves and more viruses. Virus health never changes.</div>
                                         </div>
                                     </div>
                                 </section>
@@ -369,41 +306,16 @@ export const SystemArchive: React.FC = () => {
 
                         {currentFile.name === "VIRAL_DB" && (
                             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(18rem, 1fr))', gap: '1.5rem' }}>
-                                <ThreatVector 
-                                    name="GLIDER" type="SCOUT" speed="1.8" armor="20" enemyType={EnemyType.GLIDER} 
-                                    intel="Lightweight reconnaissance script. High velocity but low structural integrity."
-                                    weak="Standard Pulse Nodes provide sufficient coverage."
-                                />
-                                <ThreatVector 
-                                    name="STRIDER" type="LOGIC_BOMB" speed="1.3" armor="50" enemyType={EnemyType.STRIDER} 
-                                    intel="Balanced tactical unit. Capable of moderate path navigation speeds."
-                                    weak="Vulnerable to high-frequency Rocket Battery protocols."
-                                />
-                                <ThreatVector 
-                                    name="WORM" type="PARASITE" speed="1.0" armor="120" enemyType={EnemyType.WORM} 
-                                    intel="Segmented data-eater. Moves at steady rates with significant health reserves."
-                                    weak="Requires sustained Prism Beam exposure for containment."
-                                />
-                                <ThreatVector 
-                                    name="FRACTAL" type="MALWARE" speed="1.5" armor="80" enemyType={EnemyType.FRACTAL} 
-                                    intel="Recursive recursive data star. High agility makes it difficult to track."
-                                    weak="Susceptible to Stasis Field freeze dampening."
-                                />
-                                <ThreatVector 
-                                    name="PHANTOM" type="STEALTH" speed="2.4" armor="40" enemyType={EnemyType.PHANTOM} 
-                                    intel="Cloaked high-speed signature. Often bypasses standard defensive grids."
-                                    weak="Overcharged Pulse Nodes or rapid-fire Rail Cannons."
-                                />
-                                <ThreatVector 
-                                    name="BEHEMOTH" type="FORTRESS" speed="0.6" armor="250" enemyType={EnemyType.BEHEMOTH} 
-                                    intel="Massive armored data block. Slow moving but nearly indestructible."
-                                    weak="Concentrated Rail Cannon fire or Elite Tier Void Projectors."
-                                />
-                                <ThreatVector 
-                                    name="K_CRUSHER" type="TITAN_BOSS" speed="0.4" armor="2500" enemyType={EnemyType.BOSS} 
-                                    intel="THE KERNEL CRUSHER. A catastrophic system breach entity."
-                                    weak="Requires full network Overcharge and Max-Tier defenses."
-                                />
+                                <ThreatVector enemyType={EnemyType.GLIDER} weak="Rocket Battery blasts." />
+                                <ThreatVector enemyType={EnemyType.STRIDER} weak="Anything. Pulse Nodes are the cheapest answer." />
+                                <ThreatVector enemyType={EnemyType.WORM} weak="Focused fire that never lets it rest." />
+                                <ThreatVector enemyType={EnemyType.FRACTAL} weak="Blast weapons that catch the pieces." />
+                                <ThreatVector enemyType={EnemyType.PHANTOM} weak="Blasts and Rail Cannon shots, which hit it while faded." />
+                                <ThreatVector enemyType={EnemyType.BEHEMOTH} weak="Rail Cannon, or a Prism Beam at full heat." />
+                                <ThreatVector enemyType={EnemyType.BOSS_CRUSHER} weak="Keep some towers near the end for what it calls." />
+                                <ThreatVector enemyType={EnemyType.BOSS_ROOTKIT} weak="Freeze it while you can see it. Rail shots find it when you cannot." />
+                                <ThreatVector enemyType={EnemyType.BOSS_FORKBOMB} weak="Kill it early on the path, so there is room to stop the pieces." />
+                                <ThreatVector enemyType={EnemyType.BOSS_RANSOMWARE} weak="Spread your towers out. Pierce the armor." />
                             </div>
                         )}
 
@@ -415,7 +327,7 @@ export const SystemArchive: React.FC = () => {
                                         { label: "INTERFACE", value: "React v19.0.0" },
                                         { label: "ARCHITECT", value: "C. MCKINLEY" },
                                         { label: "RUNTIME", value: "VITE_V8" },
-                                        { label: "GRID_RESOLUTION", value: "40x18_QUANTUM" },
+                                        { label: "GRID_RESOLUTION", value: "40x14_QUANTUM" },
                                         { label: "AUDIO_ENGINE", value: "WEB_AUDIO_v3" }
                                     ].map(item => (
                                         <div key={item.label} style={{ padding: '0.8rem', border: '1px solid #00ffff11', background: 'rgba(0,255,255,0.02)' }}>
@@ -447,7 +359,7 @@ export const SystemArchive: React.FC = () => {
                                     <div style={{ padding: '1rem', border: '1px solid #ff330033', background: 'rgba(255,51,0,0.05)' }}>
                                         <div style={{ fontSize: '0.7rem', color: '#ff3300', fontWeight: 900, marginBottom: '0.5rem' }}>[ RECYCLE_UNIT ]</div>
                                         <p style={{ color: '#888', fontSize: '0.75rem', margin: 0 }}>
-                                            Use the 75% Refund Protocol to reposition defenses as viral paths evolve. Strategic liquidation is key to late-game survival.
+                                            Use the 75% Refund Protocol to reposition defenses as viral paths evolve. Towers are cleared when a level ends, and each new level comes with a new credit grant.
                                         </p>
                                     </div>
                                 </div>
@@ -479,7 +391,7 @@ export const SystemArchive: React.FC = () => {
                                     <div style={{ border: '1px solid #333', padding: '1rem', background: '#0a0a0a' }}>
                                         <div style={{ fontSize: '0.7rem', color: '#444', marginBottom: '0.5rem' }}>OPERATOR_TIP:</div>
                                         <div style={{ fontSize: '0.8rem', color: '#aaa', fontStyle: 'italic', lineHeight: '1.4' }}>
-                                            "Double-tap any active unit to initiate an Overcharge Burst. It increases firing speed by 300% for 3 seconds, followed by a brief cooling period."
+                                            "Up to 25% of the next grant can be carried over as savings. Anything above that is lost, so spend it."
                                         </div>
                                     </div>
                                 </div>
@@ -492,30 +404,6 @@ export const SystemArchive: React.FC = () => {
             <style>{`
                 .system-archive::after { content: \" \"; position: absolute; top: 0; left: 0; bottom: 0; right: 0; background: linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.1) 50%), linear-gradient(90deg, rgba(255, 0, 0, 0.02), rgba(0, 255, 0, 0.01), rgba(0, 0, 255, 0.02)); background-size: 100% 2px, 3px 100%; z-index: 5; pointer-events: none; }
                 
-                /* VIRAL ANIMATIONS */
-                .viral-glider { animation: glider-scan 0.1s infinite alternate; }
-                @keyframes glider-scan { from { transform: translateX(-1px) skewX(1deg); } to { transform: translateX(1px) skewX(-1deg); } }
-
-                .viral-strider .pulse-core { animation: strider-pulse 1s infinite; }
-                @keyframes strider-pulse { 0%, 100% { fill: #fff; transform: scale(1); } 50% { fill: var(--neon-cyan); transform: scale(1.2); } }
-
-                .viral-behemoth .tank-core { animation: behemoth-load 2s infinite ease-in-out; }
-                @keyframes behemoth-load { 0%, 100% { opacity: 0.4; } 50% { opacity: 1; } }
-
-                .viral-fractal { animation: fractal-rot 4s infinite linear; }
-                @keyframes fractal-rot { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
-
-                .viral-phantom { animation: phantom-cloak 3s infinite; }
-                @keyframes phantom-cloak { 0%, 100% { opacity: 0.1; filter: blur(2px); } 50% { opacity: 0.6; filter: blur(0); } }
-
-                .viral-worm .seg-1 { animation: worm-seg 0.6s infinite 0.0s; }
-                .viral-worm .seg-2 { animation: worm-seg 0.6s infinite 0.2s; }
-                .viral-worm .seg-3 { animation: worm-seg 0.6s infinite 0.4s; }
-                @keyframes worm-seg { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
-
-                .viral-boss .boss-eye { animation: boss-stare 0.05s infinite; }
-                @keyframes boss-stare { 0% { fill: #fff; } 50% { fill: #ff3300; } 100% { fill: #fff; } }
-
                 ::-webkit-scrollbar { width: 4px; }
                 ::-webkit-scrollbar-track { background: transparent; }
                 ::-webkit-scrollbar-thumb { background: #00ffff33; }

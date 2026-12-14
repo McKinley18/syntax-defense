@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { GameCanvas } from './components/GameCanvas';
+import { GameOver } from './components/GameOver';
 import { BootSequence } from './intro/BootSequence';
 import { MainMenu } from './components/MainMenu';
 import { StudioSplash } from './intro/StudioSplash';
@@ -20,7 +21,7 @@ function App() {
     });
 
     const updateScaling = () => {
-        const userScale = StateManager.instance.uiScale;
+        const userScale = StateManager.instance.prefs.uiScale;
         // Law: Dynamic Mean Scaling (v99.19)
         // We calculate both scales and use the average to maintain consistent legibility.
         const scaleX = window.innerWidth / 1600;
@@ -38,13 +39,14 @@ function App() {
     };
 
     const handleKeys = (e: KeyboardEvent) => {
-        if (e.key.toLowerCase() === 'd') StateManager.instance.transitionTo(AppState.MAP_DEBUG);
+        if (import.meta.env.DEV && e.key === 'F9') StateManager.instance.transitionTo(AppState.MAP_DEBUG);
     };
 
-    window.addEventListener('resize', () => {
+    const handleResize = () => {
         checkOrientation();
         updateScaling();
-    });
+    };
+    window.addEventListener('resize', handleResize);
     window.addEventListener('keydown', handleKeys);
     
     checkOrientation();
@@ -53,7 +55,7 @@ function App() {
     return () => {
         unbind();
         unbindScale();
-        window.removeEventListener('resize', checkOrientation);
+        window.removeEventListener('resize', handleResize);
         window.removeEventListener('keydown', handleKeys);
     };
   }, []);
@@ -63,7 +65,7 @@ function App() {
       setNeedsWake(false);
       
       const s = StateManager.instance;
-      if (s.skipCinematics) {
+      if (s.prefs.skipCinematics) {
           s.transitionTo(AppState.MAIN_MENU);
       } else {
           s.transitionTo(AppState.TERMINAL_BOOT);
@@ -116,14 +118,7 @@ function App() {
         {state === AppState.ARCHIVE && <SystemArchive />}
         {state === AppState.DIAGNOSTICS && <SystemDiagnostics />}
         {(state === AppState.GAME_PREP || state === AppState.GAME_WAVE || state === AppState.WAVE_COMPLETED || state === AppState.WAVE_PREP) && <GameCanvas />}
-        {state === AppState.GAME_OVER && (
-            <div style={{ color: 'red', textAlign: 'center', fontFamily: 'monospace', width: '100%', height: '100%', display: 'flex', flexDirection: 'column', justifyContent: 'center', alignItems: 'center', backgroundColor: '#0a0a0a' }}>
-                <h1>SYSTEM_TERMINATED</h1>
-                <button onClick={() => StateManager.instance.transitionTo(AppState.MAIN_MENU)} style={{ backgroundColor: 'transparent', color: 'red', border: '1px solid red', padding: '10px 20px', cursor: 'pointer' }}>
-                    [ REBOOT ]
-                </button>
-            </div>
-        )}
+        {state === AppState.GAME_OVER && <GameOver />}
       </div>
 
       <style>{`

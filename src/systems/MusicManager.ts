@@ -1,28 +1,91 @@
-export type TrackID = 0 | 1 | 2 | 3 | 4;
+import { StateManager, AppState } from '../core/StateManager';
+import { BOSS_SONG, MENU_SONG, SONGS, Song } from './Songs';
 
+type Scene = 'MENU' | 'PREP' | 'BATTLE' | 'BOSS' | 'SILENT';
+
+const TRACKS_KEY = 'syntax_enabled_tracks';
+const STEPS = 16;
+const LOOKAHEAD = 0.2;
+const SEMITONES: Record<string, number> = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+
+const midiToHz = (m: number) => 440 * Math.pow(2, (m - 69) / 12);
+
+function noteToMidi(note: string): number {
+    const sharp = note[1] === '#' ? 1 : 0;
+    return SEMITONES[note[0]] + sharp + (Number(note[1 + sharp]) + 1) * 12;
+}
+
+interface ParsedSong extends Song {
+    notes: { midi: number, steps: number }[][]; // [bar][step], steps = 0 when nothing starts there
+    roots: number[];
+    tones: number[][];
+}
+
+function parse(song: Song): ParsedSong {
+    const notes = song.lead.map(bar => {
+        const steps = bar.split(' ');
+        return steps.map((s, i) => {
+            if (s === '.' || s === '-') return { midi: 0, steps: 0 };
+            let length = 1;
+            while (steps[i + length] === '-') length++;
+            return { midi: noteToMidi(s), steps: length };
+        });
+    });
+    const roots: number[] = [], tones: number[][] = [];
+    for (const chord of song.chords) {
+        const accidental = chord[1] === '#' ? 1 : chord[1] === 'b' ? -1 : 0;
+        const quality = chord.slice(accidental === 0 ? 1 : 2);
+        const root = SEMITONES[chord[0]] + accidental;
+        roots.push(root);
+        tones.push([0, quality === '' ? 4 : 3, quality === 'dim' ? 6 : 7, 12].map(n => root + n));
+    }
+    return { ...song, notes, roots, tones };
+}
+
+const LEVEL_SONGS = SONGS.map(parse);
+const MENU = parse(MENU_SONG);
+const BOSS = parse(BOSS_SONG);
+
+/**
+ * MUSIC MANAGER
+ * Plays tracker-style songs through four synthesised voices, and changes with the game:
+ * sparse while building, full in battle, its own theme for bosses, and a heartbeat when
+ * the Kernel is close to failing.
+ */
 export class MusicManager {
     private static instance: MusicManager;
-    private ctx: AudioContext | null = null;
-    private masterGain: GainNode | null = null;
-    private globalFilter: BiquadFilterNode | null = null;
-    private isPlaying: boolean = false;
-    private nextNoteTime: number = 0;
-    private beatIndex: number = 0;
-    private timerID: number | null = null;
-    public currentTrack: TrackID = 0;
-    public enabledTracks: boolean[] = new Array(5).fill(true);
+    private ctx: BaseAudioContext | null = null;
+    private input!: GainNode;       // all voices
+    private echo!: GainNode;        // send to the echo
+    private filter!: BiquadFilterNode;
+    private output!: GainNode;      // volume
+    private noise!: AudioBuffer;
+    private pulses = new Map<number, PeriodicWave>();
+    private timer: number | null = null;
+
+    private nextTime = 0;
+    private step = 0;
+    private scene: Scene = 'MENU';
+    private song: ParsedSong = MENU;
+    private bossActive = false;
+    private previewBars = 0;
+    private lastLevelSong = -1;
+    public enabledTracks: boolean[] = SONGS.map(() => true);
+    public static readonly trackNames = SONGS.map(s => s.name);
 
     private constructor() {
-        const saved = localStorage.getItem('syntax_enabled_tracks');
-        if (saved) {
-            try {
-                const parsed = JSON.parse(saved);
-                this.enabledTracks = parsed.slice(0, 5);
-                while(this.enabledTracks.length < 5) this.enabledTracks.push(true);
-            } catch (e) {
-                console.warn("FAILED_TO_LOAD_TRACK_PREFS");
-            }
-        }
+        try {
+            const saved = JSON.parse(localStorage.getItem(TRACKS_KEY) ?? 'null');
+            if (Array.isArray(saved)) this.enabledTracks = this.enabledTracks.map((_, i) => saved[i] !== false);
+        } catch { /* keep every track on */ }
+
+        const s = StateManager.instance;
+        s.subscribe('state', () => {
+            if (s.currentState !== AppState.GAME_WAVE) this.bossActive = false;
+            this.updateScene();
+        });
+        s.subscribe('boss', () => { this.bossActive = true; this.updateScene(); });
+        s.subscribe('isPaused', () => this.updateFilter());
     }
 
     public static getInstance(): MusicManager {
@@ -30,179 +93,272 @@ export class MusicManager {
         return MusicManager.instance;
     }
 
-    public init(ctx: AudioContext, destination: AudioNode) {
+    public init(ctx: BaseAudioContext, destination: AudioNode) {
         this.ctx = ctx;
-        this.masterGain = ctx.createGain();
-        this.masterGain.gain.value = 0.35;
-        this.globalFilter = ctx.createBiquadFilter();
-        this.globalFilter.type = 'lowpass';
-        this.globalFilter.frequency.value = 20000;
-        this.masterGain.connect(this.globalFilter);
-        this.globalFilter.connect(destination);
+        this.pulses.clear();
+        this.input = ctx.createGain();
+        this.input.gain.value = 0.7; // headroom, so full volume does not distort
+        this.filter = ctx.createBiquadFilter();
+        this.filter.type = 'lowpass';
+        this.filter.frequency.value = 9000; // takes the digital edge off, like an old speaker
+        const limiter = ctx.createDynamicsCompressor();
+        limiter.threshold.value = -14;
+        limiter.ratio.value = 6;
+        this.output = ctx.createGain();
+        this.output.gain.value = this.volume;
+        this.input.connect(this.filter).connect(limiter).connect(this.output).connect(destination);
+
+        this.echo = ctx.createGain();
+        const delay = ctx.createDelay(1);
+        delay.delayTime.value = 0.36;
+        const feedback = ctx.createGain();
+        feedback.gain.value = 0.38;
+        const dull = ctx.createBiquadFilter();
+        dull.type = 'lowpass';
+        dull.frequency.value = 1800;
+        this.echo.connect(delay);
+        delay.connect(dull).connect(feedback).connect(delay);
+        dull.connect(this.input);
+
+        this.noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+        const data = this.noise.getChannelData(0);
+        for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
     }
 
-    public start() { 
-        if (this.isPlaying || !this.ctx) return; 
-        
-        // GESTURE ENFORCEMENT: Only start scheduler if context is active
-        if (this.ctx.state !== 'running') {
-            console.warn("[MusicManager] AudioContext SUSPENDED. Waiting for user gesture.");
-            return;
-        }
+    private get volume() { return StateManager.instance.prefs.musicVolume; }
 
-        console.log("[MusicManager] Starting Playback");
-        this.isPlaying = true; 
-        this.nextNoteTime = this.ctx.currentTime; 
-        this.scheduler(); 
+    public refreshVolume() {
+        if (this.ctx) this.output.gain.setTargetAtTime(this.volume, this.ctx.currentTime, 0.05);
     }
 
-    public stop() { 
-        this.isPlaying = false; 
-        if (this.timerID) cancelAnimationFrame(this.timerID); 
+    public start() {
+        if (this.timer !== null || !this.ctx || this.ctx.state !== 'running') return;
+        this.nextTime = this.ctx.currentTime + 0.05;
+        this.updateScene();
+        this.timer = window.setInterval(() => this.tick(), 50);
     }
 
-    public setVolume(val: number) { 
-        if (this.masterGain) this.masterGain.gain.value = val * 0.5; 
-    }
-    
-    public setSystemStress(stress: number) {
-        if (!this.ctx || !this.globalFilter) return;
-        const minFreq = 800;
-        const maxFreq = 20000;
-        const targetFreq = minFreq + (maxFreq - minFreq) * Math.pow(stress, 1.5); 
-        this.globalFilter.frequency.setTargetAtTime(targetFreq, this.ctx.currentTime, 0.5);
+    public stop() {
+        if (this.timer !== null) window.clearInterval(this.timer);
+        this.timer = null;
     }
 
-    public toggleTrack(id: number) { 
-        this.enabledTracks[id] = !this.enabledTracks[id]; 
-        localStorage.setItem('syntax_enabled_tracks', JSON.stringify(this.enabledTracks)); 
+    private tick() {
+        if (!this.ctx || document.hidden) return;
+        // After the tab was hidden, carry on from now instead of playing the missed notes.
+        if (this.nextTime < this.ctx.currentTime) this.nextTime = this.ctx.currentTime + 0.02;
+        this.scheduleUntil(this.ctx.currentTime + LOOKAHEAD);
     }
 
-    public previewTrack(id: number) { 
-        if (!this.ctx || !this.isPlaying) return; 
-        this.currentTrack = id as TrackID; 
-        this.beatIndex = (Math.floor(this.beatIndex / 16) * 16); 
-    }
-
-    private scheduler() {
-        if (!this.isPlaying || !this.ctx) return;
-        while (this.nextNoteTime < this.ctx.currentTime + 0.1) {
-            this.playBeat(this.beatIndex, this.nextNoteTime);
-            this.advanceNote();
-        }
-        this.timerID = requestAnimationFrame(() => this.scheduler());
-    }
-
-    private advanceNote() {
-        const secondsPerBeat = 60.0 / 126.0 / 4; 
-        this.nextNoteTime += secondsPerBeat;
-        this.beatIndex = (this.beatIndex + 1) % 512; 
-        if (this.beatIndex === 0) this.pickNextTrack();
-    }
-
-    private pickNextTrack() {
-        const indices = this.enabledTracks.map((e, i) => e ? i : -1).filter(i => i !== -1);
-        if (indices.length === 0) return;
-        this.currentTrack = indices[Math.floor(Math.random() * indices.length)] as TrackID;
-    }
-
-    private playBeat(i: number, t: number) {
-        if (!this.ctx) return;
-        // SIDECHAIN COMPRESSION EFFECT
-        if (i % 4 === 0 && this.masterGain) {
-            this.masterGain.gain.setTargetAtTime(0.1, t, 0.01);
-            this.masterGain.gain.setTargetAtTime(0.35, t + 0.1, 0.1);
-        }
-        switch(this.currentTrack) {
-            case 0: this.playCoreLogic(i, t); break;
-            case 1: this.playNeonBreach(i, t); break;
-            case 2: this.playLiquidData(i, t); break;
-            case 3: this.playVoidSignal(i, t); break;
-            case 4: this.playGridRunner(i, t); break;
+    public scheduleUntil(time: number) {
+        while (this.nextTime < time) {
+            this.playStep(this.nextTime);
+            this.nextTime += 60 / this.song.bpm / 4;
+            this.advance();
         }
     }
 
-    // --- TRACK 0: CORE_LOGIC (Deep/Industrial) ---
-    private playCoreLogic(i: number, t: number) {
-        if (i % 4 === 0) this.triggerKick(t, 150, 40, 0.4);
-        if (i % 8 === 4) this.triggerNoise(t, 0.15, 0.1, 'bandpass', 1000);
-        if (i % 2 === 1) this.triggerNoise(t, 0.05, 0.02, 'highpass', 8000);
-        const bass = [55, 55, 65, 55, 55, 82, 55, 41];
-        if (i % 4 === 2) this.triggerSynth(t, bass[Math.floor(i/4)%8], 0.2, 'sawtooth', 0.15);
+    // --- WHAT TO PLAY ---
+    private updateScene() {
+        const state = StateManager.instance.currentState;
+        let scene: Scene = 'MENU';
+        if (state === AppState.GAME_WAVE) scene = this.bossActive ? 'BOSS' : 'BATTLE';
+        else if (state === AppState.GAME_PREP || state === AppState.WAVE_PREP || state === AppState.WAVE_COMPLETED) scene = 'PREP';
+        else if (state === AppState.GAME_OVER) scene = 'SILENT';
+        this.setScene(scene);
     }
 
-    // --- TRACK 1: NEON_BREACH (Aggressive/Fast) ---
-    private playNeonBreach(i: number, t: number) {
-        if (i % 4 === 0) this.triggerKick(t, 180, 50, 0.2);
-        if (i % 4 === 2) this.triggerNoise(t, 0.1, 0.05, 'highpass', 10000);
-        const melody = [110, 138, 164, 196, 220, 196, 164, 138];
-        if (i % 4 === 1) this.triggerSynth(t, melody[Math.floor(i/4)%8], 0.1, 'square', 0.1);
+    public setScene(scene: Scene) {
+        const wasInLevel = this.scene === 'PREP' || this.scene === 'BATTLE';
+        const isInLevel = scene === 'PREP' || scene === 'BATTLE';
+        const changed = scene !== this.scene;
+        this.scene = scene;
+        this.updateFilter();
+        if (!changed || this.previewBars > 0) return;
+        // Building and fighting share a song, so the battle drops in on top of the same tune.
+        if (isInLevel && wasInLevel) return;
+        this.chooseSong();
     }
 
-    // --- TRACK 2: LIQUID_DATA (Ambient/Tech) ---
-    private playLiquidData(i: number, t: number) {
-        if (i % 8 === 0) this.triggerKick(t, 100, 30, 0.6);
-        if (i % 16 === 12) this.triggerNoise(t, 0.05, 0.4, 'lowpass', 2000);
-        const pad = [220, 329, 440, 659];
-        if (i % 32 === 0) this.triggerSynth(t, pad[Math.floor(i/32)%4], 3.0, 'triangle', 0.2);
+    private chooseSong() {
+        this.step = 0;
+        if (this.scene === 'BOSS') { this.song = BOSS; return; }
+        if (this.scene === 'MENU') { this.song = MENU; return; }
+        const on = this.enabledTracks.flatMap((e, i) => e ? [i] : []);
+        const fresh = on.filter(i => i !== this.lastLevelSong);
+        const choices = fresh.length > 0 ? fresh : on;
+        if (choices.length === 0) return;
+        this.lastLevelSong = choices[Math.floor(Math.random() * choices.length)];
+        this.song = LEVEL_SONGS[this.lastLevelSong];
     }
 
-    // --- TRACK 3: VOID_SIGNAL (Minimal/Eerie) ---
-    private playVoidSignal(i: number, t: number) {
-        if (i % 16 === 0) this.triggerKick(t, 80, 20, 0.8);
-        if (i % 4 === 3) this.triggerSynth(t, 880 + (Math.random()*440), 0.05, 'sine', 0.05);
-        if (i % 64 === 0) this.triggerSynth(t, 55, 8.0, 'sine', 0.1);
+    private advance() {
+        this.step++;
+        if (this.step % STEPS !== 0) return;
+        if (this.previewBars > 0 && --this.previewBars === 0) { this.chooseSong(); return; }
+        const inLevel = this.scene === 'PREP' || this.scene === 'BATTLE';
+        if (this.previewBars === 0 && inLevel && this.step >= STEPS * this.song.chords.length * 4) this.chooseSong();
     }
 
-    // --- TRACK 4: GRID_RUNNER (Synthwave/Driving) ---
-    private playGridRunner(i: number, t: number) {
-        if (i % 4 === 0) this.triggerKick(t, 140, 45, 0.3);
-        if (i % 8 === 4) this.triggerNoise(t, 0.2, 0.15, 'lowpass', 1500);
-        if (i % 2 === 1) this.triggerNoise(t, 0.08, 0.05, 'highpass', 7000);
-        const drive = [110, 110, 110, 110, 130, 130, 146, 164];
-        this.triggerSynth(t, drive[Math.floor(i/2)%8], 0.1, 'sawtooth', 0.12);
+    public toggleTrack(id: number) {
+        this.enabledTracks[id] = !this.enabledTracks[id];
+        try { localStorage.setItem(TRACKS_KEY, JSON.stringify(this.enabledTracks)); } catch { /* storage blocked */ }
     }
 
-    // --- ENGINE PRIMITIVES ---
-    private triggerKick(t: number, start: number, end: number, dur: number) {
+    /** Plays eight bars of a track, then returns to what was playing. */
+    public previewTrack(id: number) {
+        this.song = LEVEL_SONGS[id];
+        this.step = 0;
+        this.previewBars = 8;
+        this.updateFilter();
+    }
+
+    /** Muffled while paused, as if heard through the case. */
+    private updateFilter() {
         if (!this.ctx) return;
-        const osc = this.ctx.createOscillator();
-        const g = this.ctx.createGain();
-        osc.frequency.setValueAtTime(start, t);
-        osc.frequency.exponentialRampToValueAtTime(end, t + dur);
-        g.gain.setValueAtTime(0.8, t);
-        g.gain.exponentialRampToValueAtTime(0.001, t + dur);
-        osc.connect(g); g.connect(this.masterGain!);
-        osc.start(t); osc.stop(t + dur);
+        const muffled = StateManager.instance.isPaused && this.previewBars === 0;
+        this.filter.frequency.setTargetAtTime(muffled ? 450 : 9000, this.ctx.currentTime, 0.15);
     }
 
-    private triggerNoise(t: number, vol: number, dur: number, filterType: BiquadFilterType, freq: number) {
-        if (!this.ctx) return;
-        const bufferSize = this.ctx.sampleRate * dur;
-        const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
-        const data = buffer.getChannelData(0);
-        for (let i = 0; i < bufferSize; i++) data[i] = Math.random() * 2 - 1;
-        const noise = this.ctx.createBufferSource();
-        noise.buffer = buffer;
-        const filter = this.ctx.createBiquadFilter();
-        filter.type = filterType;
-        filter.frequency.value = freq;
-        const g = this.ctx.createGain();
-        g.gain.setValueAtTime(vol, t);
-        g.gain.exponentialRampToValueAtTime(0.001, t + dur);
-        noise.connect(filter); filter.connect(g); g.connect(this.masterGain!);
-        noise.start(t); noise.stop(t + dur);
+    // --- ONE SIXTEENTH NOTE ---
+    private playStep(t: number) {
+        const preview = this.previewBars > 0;
+        const s = StateManager.instance;
+        const inLevel = this.scene === 'PREP' || this.scene === 'BATTLE';
+        if (!preview && (this.scene === 'SILENT' || (inLevel && !this.enabledTracks.some(Boolean)))) return;
+
+        const song = this.song;
+        const pos = this.step % STEPS;
+        const bar = Math.floor(this.step / STEPS) % song.chords.length;
+        const repeat = Math.floor(this.step / STEPS / song.chords.length);
+        const stepTime = 60 / song.bpm / 4;
+        const full = preview || this.scene !== 'PREP';
+        const tones = song.tones[bar];
+
+        // Bass: triangle wave, as on the old consoles
+        const b = song.bass[pos];
+        if (b !== '.') {
+            const interval = { r: 0, o: 12, f: 7, x: 6 }[b] ?? 0;
+            this.tone(t, midiToHz(36 + song.roots[bar] + interval), stepTime * 1.8, 'triangle', 0.5);
+        }
+
+        // Arpeggio: one thin voice faking a whole chord
+        if (song.arp > 0 && pos % song.arp === 0) {
+            const order = [0, 1, 2, 3, 2, 1];
+            const tone = tones[order[Math.floor(this.step / song.arp) % order.length]];
+            this.tone(t, midiToHz(60 + tone), stepTime * song.arp * 0.9, 0.125, full ? 0.07 : 0.09, 0.4);
+        }
+
+        // Lead: rests on every other pass while building, so the tune has room to breathe
+        const note = song.notes[bar][pos];
+        if (note.steps > 0 && (full || repeat % 2 === 1)) {
+            const drift = (Math.random() - 0.5) * 12; // slightly out of tune, on purpose
+            this.tone(t, midiToHz(note.midi), stepTime * note.steps, song.duty, full ? 0.16 : 0.1, 0.5, drift);
+            // Second time round a quieter voice shadows it a tritone below
+            if (full && repeat % 4 === 3 && note.steps >= 3) this.tone(t, midiToHz(note.midi - 6), stepTime * note.steps, 0.5, 0.04, 0.6);
+        }
+
+        if (full) this.drum(song.drums[bar % song.drums.length][pos], t);
+
+        if (song.drone && this.step % (STEPS * 2) === 0) {
+            this.drone(t, midiToHz(24 + song.roots[bar]), stepTime * STEPS * 2);
+        }
+
+        // Heartbeat when the Kernel is nearly gone
+        if (s.currentState === AppState.GAME_WAVE && s.integrity <= 6 && (pos === 0 || pos === 3)) this.kick(t, 70, 32, 0.22, 0.9);
     }
 
-    private triggerSynth(t: number, freq: number, dur: number, type: OscillatorType, vol: number) {
-        if (!this.ctx) return;
-        const osc = this.ctx.createOscillator();
-        const g = this.ctx.createGain();
-        osc.type = type;
-        osc.frequency.setValueAtTime(freq, t);
-        g.gain.setValueAtTime(vol, t);
-        g.gain.exponentialRampToValueAtTime(0.001, t + dur);
-        osc.connect(g); g.connect(this.masterGain!);
-        osc.start(t); osc.stop(t + dur);
+    // --- VOICES ---
+    private pulse(duty: number): PeriodicWave {
+        let wave = this.pulses.get(duty);
+        if (!wave) {
+            const n = 32, real = new Float32Array(n), imag = new Float32Array(n);
+            for (let k = 1; k < n; k++) real[k] = (2 / (k * Math.PI)) * Math.sin(k * Math.PI * duty);
+            wave = this.ctx!.createPeriodicWave(real, imag);
+            this.pulses.set(duty, wave);
+        }
+        return wave;
+    }
+
+    private tone(t: number, hz: number, length: number, voice: 'triangle' | number, volume: number, echo = 0, detune = 0) {
+        const ctx = this.ctx!;
+        const osc = ctx.createOscillator();
+        if (voice === 'triangle') osc.type = 'triangle';
+        else osc.setPeriodicWave(this.pulse(voice));
+        osc.frequency.value = hz;
+        osc.detune.value = detune;
+        const env = ctx.createGain();
+        env.gain.setValueAtTime(0, t);
+        env.gain.linearRampToValueAtTime(volume, t + 0.004);
+        env.gain.setTargetAtTime(volume * 0.6, t + 0.004, 0.08);
+        env.gain.setTargetAtTime(0, t + length * 0.85, 0.025);
+        osc.connect(env).connect(this.input);
+        if (echo > 0) {
+            const send = ctx.createGain();
+            send.gain.value = echo;
+            env.connect(send).connect(this.echo);
+        }
+        osc.start(t);
+        osc.stop(t + length + 0.15);
+    }
+
+    /** Two low saws, barely apart, so they beat against each other. */
+    private drone(t: number, hz: number, length: number) {
+        const ctx = this.ctx!;
+        const dark = ctx.createBiquadFilter();
+        dark.type = 'lowpass';
+        dark.frequency.setValueAtTime(90, t);
+        dark.frequency.linearRampToValueAtTime(260, t + length / 2);
+        dark.frequency.linearRampToValueAtTime(90, t + length);
+        const env = ctx.createGain();
+        env.gain.setValueAtTime(0, t);
+        env.gain.linearRampToValueAtTime(0.22, t + length * 0.2);
+        env.gain.setValueAtTime(0.22, t + length * 0.8);
+        env.gain.linearRampToValueAtTime(0, t + length);
+        dark.connect(env).connect(this.input);
+        for (const detune of [-9, 9]) {
+            const osc = ctx.createOscillator();
+            osc.type = 'sawtooth';
+            osc.frequency.value = hz * 2;
+            osc.detune.value = detune;
+            osc.connect(dark);
+            osc.start(t);
+            osc.stop(t + length);
+        }
+    }
+
+    private drum(hit: string, t: number) {
+        if (hit === 'k') this.kick(t, 150, 45, 0.12, 0.6);
+        else if (hit === 't') this.kick(t, 60, 28, 0.5, 0.6);
+        else if (hit === 's') this.hiss(t, 0.22, 0.12, 1400);
+        else if (hit === 'h') this.hiss(t, 0.07, 0.03, 7000);
+    }
+
+    private kick(t: number, from: number, to: number, length: number, volume: number) {
+        const ctx = this.ctx!;
+        const osc = ctx.createOscillator();
+        const env = ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(from, t);
+        osc.frequency.exponentialRampToValueAtTime(to, t + length);
+        env.gain.setValueAtTime(volume, t);
+        env.gain.exponentialRampToValueAtTime(0.001, t + length);
+        osc.connect(env).connect(this.input);
+        osc.start(t);
+        osc.stop(t + length);
+    }
+
+    private hiss(t: number, volume: number, length: number, above: number) {
+        const ctx = this.ctx!;
+        const src = ctx.createBufferSource();
+        src.buffer = this.noise;
+        const filter = ctx.createBiquadFilter();
+        filter.type = 'highpass';
+        filter.frequency.value = above;
+        const env = ctx.createGain();
+        env.gain.setValueAtTime(volume, t);
+        env.gain.exponentialRampToValueAtTime(0.001, t + length);
+        src.connect(filter).connect(env).connect(this.input);
+        src.start(t, Math.random() * 0.5, length);
     }
 }

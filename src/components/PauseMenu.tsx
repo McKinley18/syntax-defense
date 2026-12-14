@@ -1,14 +1,14 @@
 import React, { useState } from 'react';
 import { StateManager, AppState } from '../core/StateManager';
 import { AudioManager } from '../systems/AudioManager';
+import { SystemDiagnostics } from './SystemDiagnostics';
 
-export const PauseMenu: React.FC<{ onResume: () => void, towerManager?: any }> = ({ onResume, towerManager }) => {
+export const PauseMenu: React.FC<{ onResume: () => void }> = ({ onResume }) => {
+    const [showSettings, setShowSettings] = useState(false);
     const [isConfirmingAbort, setIsConfirmingAbort] = useState(false);
 
+    // The game saves itself at the start of every level, so leaving only needs to exit.
     const handleSaveAndExit = () => {
-        if (towerManager) {
-            StateManager.instance.saveGame(towerManager.towers);
-        }
         StateManager.instance.transitionTo(AppState.MAIN_MENU);
         AudioManager.getInstance().playUiClick();
     };
@@ -19,9 +19,11 @@ export const PauseMenu: React.FC<{ onResume: () => void, towerManager?: any }> =
     };
 
     const handleSettings = () => {
-        StateManager.instance.transitionTo(AppState.DIAGNOSTICS);
+        setShowSettings(true);
         AudioManager.getInstance().playUiClick();
     };
+
+    if (showSettings) return <SystemDiagnostics onClose={() => setShowSettings(false)} />;
 
     return (
         <div style={{
@@ -74,7 +76,7 @@ export const PauseMenu: React.FC<{ onResume: () => void, towerManager?: any }> =
                 )}
 
                 <div style={{ color: '#444', fontSize: '0.55rem', textAlign: 'center', marginTop: '0.2rem', fontFamily: 'monospace' }}>
-                    OS_v1.1.0 // SESSION_MANAGEMENT_ACTIVE
+                    RESUMING A SAVED SESSION RESTARTS THE CURRENT LEVEL
                 </div>
             </div>
         </div>

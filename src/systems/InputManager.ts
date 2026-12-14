@@ -1,80 +1,47 @@
 import * as PIXI from 'pixi.js';
-import { MapManager, TILE_SIZE } from './MapManager';
+import { TILE_SIZE } from './MapManager';
 import { TowerManager } from './TowerManager';
 import { StateManager, AppState } from '../core/StateManager';
 
 /**
- * INPUT MANAGER v35.0: Unified Event Router
- * THE REBUILD: Adds right-click and Escape listeners for authoritative deselection.
+ * INPUT MANAGER
+ * Grid clicks, right-click and Escape. Must be destroyed with its game session.
  */
 export class InputManager {
-    private towerManager: TowerManager;
-    private app: PIXI.Application;
-
-    constructor(app: PIXI.Application, mapManager: MapManager, towerManager: TowerManager) {
-        this.app = app;
-        this.towerManager = towerManager;
-
-        this.app.stage.eventMode = 'static';
-        this.app.stage.on('pointerdown', this.onStageDown.bind(this));
-        
-        // GLOBAL KEYBOARD LISTENER
-        window.addEventListener('keydown', this.onKeyDown.bind(this));
-        
-        // CONTEXT MENU SUPPRESSION (Allows right-click to deselect)
-        window.addEventListener('contextmenu', (e) => {
-            e.preventDefault();
-            this.handleDeselection();
-        });
+    constructor(private readonly app: PIXI.Application, private readonly towerManager: TowerManager) {
+        app.stage.eventMode = 'static';
+        app.stage.on('pointerdown', this.onStageDown);
+        window.addEventListener('keydown', this.onKeyDown);
+        window.addEventListener('contextmenu', this.onContextMenu);
     }
 
-    private onStageDown(e: PIXI.FederatedPointerEvent) {
-        // Right-click detection
-        if (e.button === 2) {
-            this.handleDeselection();
-            return;
-        }
-
+    private readonly onStageDown = (e: PIXI.FederatedPointerEvent) => {
+        if (e.button === 2) return; // handled by the context menu event
         const state = StateManager.instance.currentState;
         if (state !== AppState.GAME_PREP && state !== AppState.GAME_WAVE && state !== AppState.WAVE_PREP) return;
 
-        const localPos = this.app.stage.toLocal(e.global);
-        const gridX = Math.floor(localPos.x / TILE_SIZE);
-        const gridY = Math.floor(localPos.y / TILE_SIZE);
+        const local = this.app.stage.toLocal(e.global);
+        const gridX = Math.floor(local.x / TILE_SIZE);
+        const gridY = Math.floor(local.y / TILE_SIZE);
+        if (this.towerManager.handleStageClick(gridX, gridY)) return;
 
-        // 1. ATTEMPT BUILD COMMIT
-        const buildSuccess = this.towerManager.handleStageClick(gridX, gridY);
-        if (buildSuccess) return;
+        const found = this.towerManager.towers.find(t =>
+            Math.floor(t.container.x / TILE_SIZE) === gridX && Math.floor(t.container.y / TILE_SIZE) === gridY);
+        this.clear();
+        if (found) this.towerManager.selectTower(found);
+    };
 
-        // 2. ATTEMPT TACTICAL SELECTION
-        const found = this.towerManager.towers.find(t => {
-            const tx = Math.floor(t.container.x / TILE_SIZE);
-            const ty = Math.floor(t.container.y / TILE_SIZE);
-            return tx === gridX && ty === gridY;
-        });
+    private readonly onKeyDown = (e: KeyboardEvent) => { if (e.key === 'Escape') this.clear(); };
+    private readonly onContextMenu = (e: MouseEvent) => { e.preventDefault(); this.clear(); };
 
-        if (found) {
-            this.towerManager.selectTower(found);
-        } else {
-            this.handleDeselection();
-        }
-    }
-
-    private onKeyDown(e: KeyboardEvent) {
-        if (e.key === 'Escape') {
-            this.handleDeselection();
-        }
-    }
-
-    private handleDeselection() {
+    private clear() {
         this.towerManager.deselectTower();
         this.towerManager.cancelPlacement();
     }
 
     public destroy() {
-        this.app.stage.off('pointerdown');
-        window.removeEventListener('keydown', this.onKeyDown.bind(this));
-        // Note: Context menu listener is harder to remove if anonymous, 
-        // but for this prototype, stage cleanup is sufficient.
+        this.app.stage.off('pointerdown', this.onStageDown);
+        window.removeEventListener('keydown', this.onKeyDown);
+        window.removeEventListener('contextmenu', this.onContextMenu);
     }
 }

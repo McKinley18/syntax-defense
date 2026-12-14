@@ -23,7 +23,7 @@ body { font-family: var(--terminal-font); -webkit-font-smoothing: antialiased; t
   position: absolute; bottom: 0; left: 0; width: 100%; height: var(--dashboard-height);
   background: var(--bg-banner-blue); border-top: 0.15rem solid var(--neon-blue);
   display: flex; justify-content: center; align-items: center;
-  z-index: 30005; box-shadow: 0 -10px 30px rgba(0, 0, 0, 0.9); backdrop-filter: blur(10px); pointer-events: auto;
+  z-index: 30005; box-shadow: 0 -10px 30px rgba(0, 0, 0, 0.9); pointer-events: auto;
 }
 
 .dashboard-content-wrapper {
@@ -70,6 +70,12 @@ body { font-family: var(--terminal-font); -webkit-font-smoothing: antialiased; t
     border: none !important;
     margin-top: 0.1rem;
     letter-spacing: 2px;
+}
+
+.initiate-btn:disabled {
+    background: #151515 !important;
+    color: #888 !important;
+    cursor: default !important;
 }
 
 .mission-text-large {
@@ -157,3 +163,29 @@ body { font-family: var(--terminal-font); -webkit-font-smoothing: antialiased; t
 /* GLOBAL SCROLLBAR PURGE */
 ::-webkit-scrollbar { width: 0px; height: 0px; background: transparent; }
 * { -ms-overflow-style: none; scrollbar-width: none; }
+
+/* OLD MONITOR: fixed scanlines over everything. Static, so they cost nothing per frame. */
+.crt-vignette::after {
+  content: ""; position: absolute; inset: 0;
+  background: repeating-linear-gradient(to bottom, rgba(0, 0, 0, 0.22) 0 1px, transparent 1px 3px);
+}
+
+/* HAUNT LAYER */
+.haunt-cursor { animation: haunt-blink 1s steps(2) infinite; }
+.haunt-danger {
+  position: absolute; inset: 0;
+  background: radial-gradient(ellipse, transparent 55%, rgba(255, 20, 0, 0.4) 100%);
+  animation: haunt-pulse 2s ease-in-out infinite;
+}
+.haunt-arrival {
+  position: absolute; top: 0; left: 0; right: 0; height: 77.8vh;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  background: rgba(10, 0, 0, 0.88);
+  animation: haunt-arrive 3.8s ease-out forwards;
+}
+@keyframes haunt-blink { to { opacity: 0; } }
+@keyframes haunt-pulse { 0%, 100% { opacity: 0.45; } 50% { opacity: 1; } }
+@keyframes haunt-arrive { 0% { opacity: 0; } 8%, 80% { opacity: 1; } 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .haunt-cursor, .haunt-danger { animation: none; }
+}

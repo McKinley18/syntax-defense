@@ -1,101 +1,90 @@
 import * as PIXI from 'pixi.js';
 import { Enemy } from './Enemy';
 import { TowerType, Tower } from './Tower';
+import { Effects } from '../systems/Effects';
+import { TextureGenerator } from '../utils/TextureGenerator';
 
-/**
- * PROJECTILE v90.0: Tactical Payload Authority
- * THE REBUILD: Implements Splash Damage for Rockets and optimized collision.
- */
+const SPEED: Record<TowerType, number> = {
+    [TowerType.PULSE_NODE]: 8,
+    [TowerType.ROCKET_BATTERY]: 4,
+    [TowerType.STASIS_FIELD]: 6,
+    [TowerType.PRISM_BEAM]: 10,
+    [TowerType.RAIL_CANNON]: 15,
+    [TowerType.VOID_PROJECTOR]: 8
+};
+const HIT_RADIUS = 10;
+const SPLASH_RADIUS: Partial<Record<TowerType, number>> = {
+    [TowerType.STASIS_FIELD]: 45,
+    [TowerType.ROCKET_BATTERY]: 32,
+    [TowerType.VOID_PROJECTOR]: 80
+};
+/** Part of the damage dealt to units beside the target. Six full-strength blasts on one crowd beat everything. */
+const BLAST_SHARE: Partial<Record<TowerType, number>> = { [TowerType.ROCKET_BATTERY]: 0.35 };
+const FREEZE_FRAMES = 180;
+
+/** PROJECTILE: pooled sprite that follows its target and applies the tower's effect. */
 export class Projectile {
-    public container: PIXI.Container;
-    private target: Enemy;
-    private speed: number;
-    private damage: number;
-    public isDead: boolean = false;
-    private type: TowerType;
-    private color: number;
-    private sourceTower: Tower;
-    private graphics: PIXI.Graphics;
+    public readonly sprite = new PIXI.Sprite();
+    public isDead = false;
+    private type: TowerType = TowerType.PULSE_NODE;
+    private damage = 0;
+    private target!: Enemy;
+    private targetUid = 0;
+    private source!: Tower;
 
-    constructor(type: TowerType, x: number, y: number, target: Enemy, damage: number, color: number, source: Tower) {
-        this.type = type;
+    constructor() { this.sprite.anchor.set(0.5); }
+
+    public reset(source: Tower, target: Enemy) {
+        this.type = source.type;
+        this.source = source;
         this.target = target;
-        this.damage = damage;
-        this.color = color;
-        this.sourceTower = source;
-
-        this.container = new PIXI.Container();
-        this.container.position.set(x, y);
-
-        this.graphics = new PIXI.Graphics();
-        this.drawProjectile();
-        this.container.addChild(this.graphics);
-
-        switch(type) {
-            case TowerType.ROCKET_BATTERY: this.speed = 4; break;
-            case TowerType.RAIL_CANNON: this.speed = 15; break;
-            case TowerType.PRISM_BEAM: this.speed = 10; break;
-            case TowerType.STASIS_FIELD: this.speed = 6; break;
-            default: this.speed = 8;
-        }
+        this.targetUid = target.uid;
+        this.damage = source.getEffectiveDamage();
+        this.isDead = false;
+        this.sprite.texture = TextureGenerator.getInstance().getProjectileTexture(source.type);
+        this.sprite.position.copyFrom(source.container.position);
+        this.sprite.rotation = 0;
     }
 
-    private drawProjectile() {
-        this.graphics.clear();
-        switch(this.type) {
-            case TowerType.ROCKET_BATTERY:
-                this.graphics.rect(-4, -2, 8, 4).fill(0x333333);
-                this.graphics.moveTo(4, 0).lineTo(6, 0).stroke({ width: 2, color: this.color });
-                this.graphics.circle(-4, 0, 2).fill(0xff6600); 
-                break;
-            case TowerType.STASIS_FIELD:
-                this.graphics.circle(0, 0, 4).fill({ color: this.color, alpha: 0.5 }).stroke({ width: 1, color: 0xffffff });
-                break;
-            case TowerType.RAIL_CANNON:
-                this.graphics.rect(-6, -1, 12, 2).fill(this.color);
-                break;
-            default:
-                this.graphics.circle(0, 0, 3).fill(this.color);
-        }
-    }
+    public update(dt: number, enemies: Enemy[], effects: Effects) {
+        if (!this.target.isTarget(this.targetUid)) { this.isDead = true; return; }
 
-    public update(dt: number, allEnemies: Enemy[] = []) {
-        if (this.isDead || this.target.isDead || this.target.isFinished) {
+        const goal = this.target.container.position;
+        const dx = goal.x - this.sprite.x;
+        const dy = goal.y - this.sprite.y;
+        const dist = Math.sqrt(dx * dx + dy * dy);
+        const step = SPEED[this.type] * dt;
+
+        // Counting the step means fast shots cannot skip past their target.
+        if (dist <= HIT_RADIUS + step) {
+            this.impact(enemies, effects);
             this.isDead = true;
             return;
         }
+        this.sprite.x += (dx / dist) * step;
+        this.sprite.y += (dy / dist) * step;
+        this.sprite.rotation = Math.atan2(dy, dx);
+    }
 
-        const targetPos = this.target.container.position;
-        const dx = targetPos.x - this.container.x;
-        const dy = targetPos.y - this.container.y;
-        const dist = Math.sqrt(dx * dx + dy * dy);
-
-        if (dist < 10) {
-            // --- PAYLOAD IMPACT ---
-            if (this.type === TowerType.ROCKET_BATTERY) {
-                // SPLASH DAMAGE (0.8 tile radius)
-                const splashRadius = 32;
-                allEnemies.forEach(e => {
-                    const edx = e.container.x - this.container.x;
-                    const edy = e.container.y - this.container.y;
-                    if (Math.sqrt(edx*edx + edy*edy) <= splashRadius) {
-                        e.takeDamage(this.damage);
-                    }
-                });
-            } else {
-                this.target.takeDamage(this.damage);
+    private impact(enemies: Enemy[], effects: Effects) {
+        const splash = SPLASH_RADIUS[this.type];
+        if (splash) {
+            const { x, y } = this.target.container.position;
+            for (const e of enemies) {
+                const ex = e.container.x - x, ey = e.container.y - y;
+                if (ex * ex + ey * ey > splash * splash) continue;
+                if (this.type === TowerType.STASIS_FIELD) e.applyStun(FREEZE_FRAMES);
+                else this.hit(e, e === this.target ? 1 : BLAST_SHARE[this.type] ?? 1);
             }
-            
-            if (this.type === TowerType.STASIS_FIELD) {
-                this.target.applyStun(180); 
-            }
-
-            if (this.target.isDead) this.sourceTower.recordPurge();
-            this.isDead = true;
-        } else {
-            this.container.x += (dx / dist) * this.speed * dt;
-            this.container.y += (dy / dist) * this.speed * dt;
-            this.container.rotation = Math.atan2(dy, dx);
+            effects.blast(x, y, splash * 1.4, this.source.config.color);
+            return;
         }
+        this.hit(this.target);
+    }
+
+    private hit(e: Enemy, share = 1) {
+        if (e.isDead || e.isFinished) return;
+        e.takeDamage(this.damage * share);
+        if (e.isDead) this.source.recordPurge();
     }
 }

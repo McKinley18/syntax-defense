@@ -7,29 +7,28 @@ import { PathManager } from '../systems/PathManager';
 import { WaveManager } from '../systems/WaveManager';
 import { TextureGenerator } from '../utils/TextureGenerator';
 import { Kernel } from '../entities/Kernel';
+import { Effects } from '../systems/Effects';
+import { HauntLayer } from './HauntLayer';
 import { TacticalHUD } from './TacticalHUD';
 import { TutorialOverlay } from './TutorialOverlay';
 import { WaveIntelOverlay } from './WaveIntelOverlay';
-import { TurretUpgradeOverlay } from './TurretUpgradeOverlay';
 import { PauseMenu } from './PauseMenu';
 import { StateManager, AppState } from '../core/StateManager';
 import * as PIXI from 'pixi.js';
 
+const MAX_STEP = 2; // frames per simulation step
+
 export const GameCanvas = () => {
     const containerRef = useRef<HTMLDivElement>(null);
     const [isReady, setIsReady] = useState(false);
-    const [activeSelectedTower, setActiveSelectedTower] = useState<any>(null);
     const [isPaused, setIsPaused] = useState(StateManager.instance.isPaused);
     
-    const lastSyncTower = useRef<any>(null);
     const shakeIntensity = useRef(0);
     const tickerRef = useRef<((t: PIXI.Ticker) => void) | null>(null);
 
     const systemsRef = useRef<{
-        mapManager: MapManager,
         towerManager: TowerManager,
         waveManager: WaveManager,
-        pathManager: PathManager,
         kernel: Kernel
     } | null>(null);
 
@@ -55,6 +54,7 @@ export const GameCanvas = () => {
 
     useEffect(() => {
         let isMounted = true;
+        let cleanup: (() => void) | null = null;
 
         const setup = async () => {
             try {
@@ -70,55 +70,37 @@ export const GameCanvas = () => {
 
                 const pathManager = new PathManager();
                 const mapManager = new MapManager();
-                const towerManager = new TowerManager(mapManager);
+                const effects = new Effects();
+                const towerManager = new TowerManager(effects);
                 const kernel = new Kernel();
-                const waveManager = new WaveManager(mapManager, towerManager, pathManager, kernel);
-                
+                const waveManager = new WaveManager(mapManager, towerManager, pathManager, kernel, effects);
+                const inputManager = new InputManager(app, towerManager);
+
                 app.stage.removeChildren();
-                app.stage.addChild(mapManager.getContainer());       
-                app.stage.addChild(waveManager.getContainer());      
-                app.stage.addChild(kernel.container);               
-                app.stage.addChild(towerManager.getProjectileContainer()); 
-                app.stage.addChild(towerManager.getContainer());     
-                
+                app.stage.addChild(
+                    mapManager.getContainer(),
+                    waveManager.getContainer(),
+                    kernel.container,
+                    towerManager.getProjectileContainer(),
+                    towerManager.getContainer(),
+                    effects.container
+                );
                 app.stage.hitArea = new PIXI.Rectangle(0, 0, 1600, 720);
-                new InputManager(app, mapManager, towerManager);
-                
-                systemsRef.current = { pathManager, mapManager, towerManager, waveManager, kernel };
 
-                const initializeTopology = (wave: number) => {
-                    pathManager.generatePath(wave);
-                    mapManager.setPathFromCells(pathManager.pathCells);
-                    kernel.setPosition(pathManager.endNodePos.x, pathManager.endNodePos.y);
-                    kernel.update(0); 
+                systemsRef.current = { towerManager, waveManager, kernel };
+                cleanup = () => {
+                    inputManager.destroy();
+                    waveManager.destroy();
+                    towerManager.destroy();
+                    effects.destroy();
+                    kernel.container.destroy({ children: true });
+                    mapManager.getContainer().destroy({ children: true });
                 };
-
-                const s = StateManager.instance;
-                if (s.previousState === AppState.MAIN_MENU) {
-                    const saveData = s.loadGame();
-                    if (saveData && saveData.towers && saveData.towers.length > 0) {
-                        initializeTopology(saveData.currentWave);
-                        towerManager.loadTowers(saveData.towers);
-                    } else {
-                        initializeTopology(s.currentWave);
-                    }
-                } else {
-                    initializeTopology(s.currentWave);
-                }
 
                 const masterTicker = (ticker: PIXI.Ticker) => {
                     if (!isMounted) return;
 
-                    // 1. SYNC SELECTION
-                    if (systemsRef.current) {
-                        const currentSelected = systemsRef.current.towerManager.selectedTower;
-                        if (lastSyncTower.current !== currentSelected) {
-                            lastSyncTower.current = currentSelected;
-                            setActiveSelectedTower(currentSelected);
-                        }
-                    }
-
-                    // 2. SCREEN SHAKE
+                    // 1. SCREEN SHAKE
                     if (shakeIntensity.current > 0) {
                         const sx = (Math.random() - 0.5) * shakeIntensity.current;
                         const sy = (Math.random() - 0.5) * shakeIntensity.current;
@@ -130,14 +112,20 @@ export const GameCanvas = () => {
                         }
                     }
 
-                    // 3. SYSTEMS UPDATE (Only runs when ticker is started)
-                    if (systemsRef.current) {
-                        const delta = ticker.deltaTime * StateManager.instance.gameSpeed;
-                        const { towerManager, waveManager, kernel } = systemsRef.current;
-                        waveManager.update(delta);
-                        towerManager.update(delta, waveManager.enemies);
-                        kernel.update(delta);
+                    // 2. SYSTEMS UPDATE (Only runs when ticker is started)
+                    // Long frames and 2X speed are split into small steps, so the game
+                    // plays the same at any speed or frame rate.
+                    let remaining = ticker.deltaTime * StateManager.instance.gameSpeed;
+                    while (remaining > 0.0001 && StateManager.instance.currentState !== AppState.GAME_OVER) {
+                        const step = Math.min(remaining, MAX_STEP);
+                        remaining -= step;
+                        waveManager.update(step);
+                        towerManager.update(step, waveManager.enemies);
+                        effects.update(step);
                     }
+                    towerManager.updatePreview();
+                    kernel.update(ticker.deltaTime);
+                    mapManager.setCorruption(1 - StateManager.instance.integrity / StateManager.instance.maxIntegrity);
                 };
 
                 tickerRef.current = masterTicker;
@@ -162,15 +150,17 @@ export const GameCanvas = () => {
             if (app) {
                 if (tickerRef.current) app.ticker.remove(tickerRef.current);
                 app.ticker.stop();
-                app.stage.removeChildren(); 
+                app.stage.removeChildren();
             }
+            cleanup?.();
+            systemsRef.current = null;
         };
     }, []);
 
     const startWave = () => {
         if (systemsRef.current) {
             const state = StateManager.instance.currentState;
-            if (state === AppState.GAME_PREP || state === AppState.WAVE_PREP) systemsRef.current.waveManager.startWave();
+            if (state === AppState.GAME_PREP || state === AppState.WAVE_PREP) systemsRef.current.waveManager.startLevel();
             else if (state === AppState.WAVE_COMPLETED) systemsRef.current.waveManager.confirmIntel();
         }
     };
@@ -181,21 +171,11 @@ export const GameCanvas = () => {
             {isReady && (
                 <>
                     <TacticalHUD onStartWave={startWave} waveManager={systemsRef.current?.waveManager} towerManager={systemsRef.current?.towerManager} />
-                    <TutorialOverlay waveManager={systemsRef.current?.waveManager} />
+                    {systemsRef.current && <HauntLayer waveManager={systemsRef.current.waveManager} />}
+                    {systemsRef.current && <TutorialOverlay towerManager={systemsRef.current.towerManager} />}
                     {systemsRef.current && <WaveIntelOverlay waveManager={systemsRef.current.waveManager} />}
-                    {activeSelectedTower && (
-                        <TurretUpgradeOverlay 
-                            tower={activeSelectedTower} 
-                            towerManager={systemsRef.current!.towerManager} 
-                            onClose={() => {
-                                systemsRef.current?.towerManager.deselectTower();
-                                lastSyncTower.current = null;
-                                setActiveSelectedTower(null);
-                            }} 
-                        />
-                    )}
                     {isPaused && (
-                        <PauseMenu onResume={() => { StateManager.instance.isPaused = false; setIsPaused(false); }} towerManager={systemsRef.current?.towerManager} />
+                        <PauseMenu onResume={() => { StateManager.instance.isPaused = false; setIsPaused(false); }} />
                     )}
                 </>
             )}

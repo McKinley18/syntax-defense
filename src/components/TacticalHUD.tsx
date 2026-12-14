@@ -4,8 +4,6 @@ import { TOWER_CONFIGS, TowerType, Tower, TargetMode } from '../entities/Tower';
 import { AudioManager } from '../systems/AudioManager';
 import { WaveManager } from '../systems/WaveManager';
 import { TowerManager } from '../systems/TowerManager';
-import { Engine } from '../core/Engine';
-import { NeuralBrain } from '../systems/NeuralBrain';
 
 // --- QUANTUM SEGMENTED BAR COMPONENT ---
 const SegmentedBar: React.FC<{ progress: number, segments: number, color: string, height?: string }> = ({ progress, segments, color, height = "100%" }) => {
@@ -102,86 +100,62 @@ const HudTurretIcon: React.FC<{ type: TowerType, color: string, size?: number }>
     }
 };
 
+// The stage is 1600 x 720 stretched to the window, so tile sizes map directly to viewport units.
+const HUD_HEIGHT = `${160 / 7.2}vh`;
+const HUD_MARGIN = '2.5vw';
+const SIDE_WIDTH = '22.5vw';
+const CENTER_WIDTH = '42.5vw';
+const LOGISTICS_WIDTH = '10.5vw';
+
 export const TacticalHUD: React.FC<{ onStartWave: () => void, waveManager?: WaveManager, towerManager?: TowerManager }> = ({ onStartWave, waveManager, towerManager }) => {
     const [credits, setCredits] = useState(StateManager.instance.credits);
     const [integrity, setIntegrity] = useState(StateManager.instance.integrity);
-    const [currentWave, setCurrentWave] = useState(StateManager.instance.currentWave);
-    const [waveName, setWaveName] = useState(StateManager.instance.waveName);
+    const [level, setLevel] = useState(StateManager.instance.currentLevel);
     const [gameState, setGameState] = useState(StateManager.instance.currentState);
     const [gameMode, setGameMode] = useState(StateManager.instance.gameMode);
-    const [isBreaching, setIsBreaching] = useState(false);
     const [gameSpeed, setGameSpeed] = useState(StateManager.instance.gameSpeed);
     const [selectedTower, setSelectedTower] = useState<Tower | null>(null);
-    const [waveProgress, setWaveProgress] = useState(0);
+    const [killCount, setKillCount] = useState(0);
+    const [waveLabel, setWaveLabel] = useState('');
+    const [progress, setProgress] = useState(0);
     const [prepCountdown, setPrepCountdown] = useState(0);
     const [isAlert, setIsAlert] = useState(false);
-    const [projectedYield, setProjectedYield] = useState(0);
-
-    const [leftBuffer, setLeftBuffer] = useState("0px");
-    const [rightBuffer, setRightBuffer] = useState("0px");
-    const [hudHeight, setHudHeight] = useState("0px");
-    const [sideSectionWidth, setSideSectionWidth] = useState("0px");
-    const [centerSectionWidth, setCenterSectionWidth] = useState("0px");
-    const [logisticsSubWidth, setLogisticsSubWidth] = useState("0px");
+    const [, refresh] = useState(0);
 
     useEffect(() => {
+        const s = StateManager.instance;
         const unsubs = [
-            StateManager.instance.subscribe('credits', (v) => setCredits(v)),
-            StateManager.instance.subscribe('integrity', (v) => setIntegrity(v)),
-            StateManager.instance.subscribe('state', (v) => setGameState(v)),
-            StateManager.instance.subscribe('waveName', (v) => setWaveName(v)),
-            StateManager.instance.subscribe('gameMode', (v) => setGameMode(v))
+            s.subscribe('credits', setCredits),
+            s.subscribe('integrity', setIntegrity),
+            s.subscribe('state', setGameState),
+            s.subscribe('level', setLevel),
+            s.subscribe('gameMode', setGameMode),
+            s.subscribe('tower', () => refresh(n => n + 1))
         ];
 
-        const updateRootScaling = () => {
-            const engine = Engine.instance;
-            if (!engine.app || !engine.app.stage) return;
-            
-            // INDEPENDENT AXIS SCALING (v99.19)
-            const sx = engine.app.stage.scale.x;
-            const sy = engine.app.stage.scale.y;
-
-            // Heights scale with sy
-            setHudHeight(`${160 * sy}px`); // 4 tiles high
-            
-            // Widths scale with sx
-            setSideSectionWidth(`${360 * sx}px`);
-            setCenterSectionWidth(`${680 * sx}px`);
-            setLogisticsSubWidth(`${168 * sx}px`);
-            setLeftBuffer(`${40 * sx}px`); // 1 tile buffer
-            setRightBuffer(`${40 * sx}px`);
-        };
-
+        // Values that change continuously. React skips the render when none of them moved.
         const heartbeat = setInterval(() => {
             if (waveManager) {
-                const total = waveManager.totalWaveUnits;
-                const active = waveManager.enemies.length;
-                setWaveProgress(total > 0 ? (total - active) / total : 0);
+                setProgress(Math.floor(waveManager.getProgress() * 20) / 20); // 100% only when nothing is left
                 setPrepCountdown(Math.ceil(waveManager.prepTimer));
-
-                const rewards = waveManager.getRemainingRewards();
-                const bonus = waveManager.getEndWaveBonus();
-                const interest = Math.min(1500, Math.floor(StateManager.instance.credits * (StateManager.instance.gameMode === 'HARDCORE' ? 0.01 : 0.05)));
-                setProjectedYield(rewards + bonus + interest);
+                setWaveLabel(`WAVE ${Math.max(1, waveManager.activeWave)}/${waveManager.plan.waves.length}`);
             }
-            if (towerManager) setSelectedTower(towerManager.selectedTower);
-            setIsAlert(StateManager.instance.nearKernelAlert);
-            setGameSpeed(StateManager.instance.gameSpeed);
-            setCurrentWave(StateManager.instance.currentWave);
-            updateRootScaling();
-        }, 100); 
+            const tower = towerManager?.selectedTower ?? null;
+            setSelectedTower(tower);
+            setKillCount(tower?.killCount ?? 0);
+            setIsAlert(s.nearKernelAlert && s.currentState === AppState.GAME_WAVE);
+            setGameSpeed(s.gameSpeed);
+        }, 100);
 
-        window.addEventListener('resize', updateRootScaling);
-        updateRootScaling();
-        return () => { 
+        return () => {
             unsubs.forEach(fn => fn());
             clearInterval(heartbeat);
-            window.removeEventListener('resize', updateRootScaling); 
         };
     }, [waveManager, towerManager]);
 
     const isWave = gameState === AppState.GAME_WAVE;
     const isPrep = gameState === AppState.WAVE_PREP || gameState === AppState.GAME_PREP;
+    const canRepair = integrity < 20 && credits >= StateManager.instance.getRepairCost();
     const themeColor = integrity <= 6 ? 'var(--neon-red)' : 'var(--neon-cyan)';
 
     const [hoveredProtocol, setHoveredProtocol] = useState<TowerType | null>(null);
@@ -200,19 +174,19 @@ export const TacticalHUD: React.FC<{ onStartWave: () => void, waveManager?: Wave
     };
 
     return (
-        <div className={`ui-layer ${isBreaching ? 'breach-glitch' : ''}`} style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }}>
+        <div className="ui-layer" style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }}>
             
             <div className="tactical-dashboard" style={{
-                position: 'absolute', bottom: 0, left: 0, right: 0, height: hudHeight, 
+                position: 'absolute', bottom: 0, left: 0, right: 0, height: HUD_HEIGHT, 
                 display: 'flex', alignItems: 'stretch', backgroundColor: 'rgba(0,10,25,0.98)', borderTop: `0.15rem solid ${themeColor}`,
                 zIndex: 100, pointerEvents: 'auto', boxShadow: '0 -10px 40px rgba(0,0,0,0.8)'
             }}>
-                <div style={{ flex: 1, display: 'flex', justifyContent: 'space-between', alignItems: 'stretch', paddingLeft: leftBuffer, paddingRight: rightBuffer, paddingTop: '0.8rem', paddingBottom: '0.8rem' }}>
+                <div style={{ flex: 1, display: 'flex', justifyContent: 'space-between', alignItems: 'stretch', paddingLeft: HUD_MARGIN, paddingRight: HUD_MARGIN, paddingTop: '0.8rem', paddingBottom: '0.8rem' }}>
                     
                     {/* 1. STATUS MODULE */}
-                    <div className="module-box" style={{ width: sideSectionWidth, flexShrink: 0, display: 'flex', flexDirection: 'column' }}>
+                    <div className="module-box" style={{ width: SIDE_WIDTH, flexShrink: 0, display: 'flex', flexDirection: 'column' }}>
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.4rem' }}>
-                            <div style={{ fontSize: '0.65rem', color: themeColor, letterSpacing: '2px', fontWeight: 900 }}>SIMULATION_STATUS [V-88.1]</div>
+                            <div style={{ fontSize: '0.85rem', color: themeColor, letterSpacing: '2px', fontWeight: 900 }}>LEVEL {level}</div>
                             <div style={{ fontSize: '0.5rem', color: gameMode === 'HARDCORE' ? '#ff3300' : '#666', fontWeight: 900 }}>MODE_{gameMode}</div>
                         </div>
                         <div style={{ flex: 1, display: 'flex', gap: '0.6rem' }}>
@@ -228,36 +202,37 @@ export const TacticalHUD: React.FC<{ onStartWave: () => void, waveManager?: Wave
                             </div>
                             <div style={{ flex: 1.2, display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
                                 <button className="initiate-btn" onClick={onStartWave} disabled={isWave}
-                                    style={{ flex: 1, fontSize: '0.8rem', background: (isWave) ? '#151515' : themeColor, color: (isWave) ? '#000' : '#000', fontWeight: 900, border: 'none', cursor: 'pointer' }}>
-                                    {isPrep ? 'AUTHORIZE_NOW' : 'AUTHORIZE_WAVE'}
+                                    style={{ flex: 1, fontSize: '0.8rem', background: (isWave) ? '#151515' : themeColor, color: isWave ? '#888' : '#000', fontWeight: 900, border: 'none', cursor: 'pointer' }}>
+                                    {isWave ? 'IN_PROGRESS' : 'START_LEVEL'}
                                 </button>
                                 <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'rgba(0,0,0,0.5)', border: `1px solid ${themeColor}`, fontSize: '0.85rem', color: isPrep ? 'var(--neon-cyan)' : '#fff', fontWeight: 900 }}>
-                                    {isPrep ? `PREP_CLOCK: ${prepCountdown}s` : `ACTIVE: ${waveName}`}
+                                    {isPrep ? `PREP_CLOCK: ${prepCountdown}s` : waveLabel}
                                 </div>
                             </div>
                         </div>
                     </div>
 
                     {/* 2. PROTOCOL DECK / SELECTION */}
-                    <div className="module-box" style={{ width: centerSectionWidth, flexShrink: 0, border: `1px solid ${selectedTower ? 'var(--neon-cyan)' : themeColor + '33'}`, background: selectedTower ? 'rgba(0,255,255,0.1)' : 'rgba(255,255,255,0.02)', padding: '0.6rem', display: 'flex', flexDirection: 'column', borderRadius: '3px' }}>
+                    <div className="module-box" style={{ width: CENTER_WIDTH, flexShrink: 0, border: `1px solid ${selectedTower ? 'var(--neon-cyan)' : themeColor + '33'}`, background: selectedTower ? 'rgba(0,255,255,0.1)' : 'rgba(255,255,255,0.02)', padding: '0.6rem', display: 'flex', flexDirection: 'column', borderRadius: '3px' }}>
                         <div style={{ fontSize: '0.65rem', color: themeColor, textAlign: 'center', marginBottom: '0.4rem', fontWeight: 900, letterSpacing: '2px' }}>PROTOCOL_DECK</div>
                         {!selectedTower ? (
                             <div style={{ flex: 1, display: 'flex', gap: '1rem', overflow: 'hidden' }}>
                                 <div style={{ width: '10rem', flexShrink: 0, borderRight: '1px solid #222', paddingRight: '0.8rem', display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
                                     {activeInfo ? (
                                         <>
-                                            <div style={{ fontSize: '1.2rem', fontWeight: 900, color: '#fff' }}>{activeInfo.name}</div>
+                                            <div style={{ fontSize: '1rem', fontWeight: 900, color: '#fff' }}>{activeInfo.name}</div>
                                             <div style={{ fontSize: '0.9rem', color: '#666' }}>LETHALITY: <span style={{ color: '#fff' }}>{activeInfo.damage}</span></div>
                                             <div style={{ fontSize: '0.9rem', color: '#666' }}>RANGE: <span style={{ color: '#fff' }}>{activeInfo.range}x</span></div>
+                                            <div style={{ fontSize: '0.65rem', color: '#bbb', lineHeight: 1.25, marginTop: '0.2rem' }}>{activeInfo.effect}</div>
                                         </>
                                     ) : (
                                         <div style={{ fontSize: '0.65rem', color: '#333', textAlign: 'center' }}>SELECT_PROTOCOL</div>
                                     )}
                                 </div>
-                                <div className="turret-scroll-area" style={{ flex: 1, display: 'flex', gap: '0.8rem', overflowX: 'auto', paddingBottom: '0.4rem' }}>
+                                <div className="turret-scroll-area" style={{ flex: 1, display: 'flex', gap: '0.4rem', minWidth: 0 }}>
                                     {Object.values(TowerType).filter(v => typeof v === 'number').map((type) => {
                                         const cfg = TOWER_CONFIGS[type as TowerType];
-                                        const isLocked = currentWave < cfg.unlockWave;
+                                        const isLocked = level < cfg.unlockLevel;
                                         return (
                                             <div key={type} 
                                                 onMouseEnter={() => setHoveredProtocol(type as TowerType)}
@@ -265,14 +240,14 @@ export const TacticalHUD: React.FC<{ onStartWave: () => void, waveManager?: Wave
                                                 onPointerDown={() => !isLocked && towerManager?.initiatePlacement(type as TowerType)}
                                                 className="protocol-card-interactive"
                                                 style={{
-                                                    flex: '0 0 6.5rem', height: '100%', border: `1px solid #333`,
+                                                    flex: '1 1 0', minWidth: 0, height: '100%', border: `1px solid #333`,
                                                     background: 'rgba(0,0,0,0.5)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
-                                                    cursor: isLocked ? 'not-allowed' : 'pointer', opacity: isLocked ? 0.2 : 1, transition: 'transform 0.2s',
+                                                    cursor: isLocked ? 'not-allowed' : 'pointer', opacity: isLocked ? 0.35 : 1, transition: 'transform 0.2s',
                                                     touchAction: 'none'
                                                 }}>
                                                 <HudTurretIcon type={type as TowerType} color={`#${cfg.color.toString(16).padStart(6, '0')}`} size={32} />
-                                                <div style={{ fontSize: '0.7rem', color: '#aaa', fontWeight: 900 }}>{cfg.name}</div>
-                                                <div style={{ fontSize: '0.8rem', color: credits >= cfg.cost ? 'var(--neon-cyan)' : 'var(--neon-red)', fontWeight: 900 }}>{cfg.cost}c</div>
+                                                <div style={{ fontSize: '0.65rem', color: '#aaa', fontWeight: 900, textAlign: 'center', lineHeight: 1.15 }}>{cfg.name.split('_').map(word => <div key={word}>{word}</div>)}</div>
+                                                <div style={{ fontSize: '0.8rem', color: credits >= cfg.cost ? 'var(--neon-cyan)' : 'var(--neon-red)', fontWeight: 900 }}>{isLocked ? `LEVEL ${cfg.unlockLevel}` : `${cfg.cost}c`}</div>
                                             </div>
                                         );
                                     })}
@@ -286,12 +261,13 @@ export const TacticalHUD: React.FC<{ onStartWave: () => void, waveManager?: Wave
                                 <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '0.2rem' }}>
                                     <div style={{ fontSize: '1.1rem', fontWeight: 900, color: '#fff' }}>{selectedTower.config.name}_PROTOCOL</div>
                                     <div style={{ display: 'flex', gap: '1.5rem' }}>
-                                        <div style={{ fontSize: '0.75rem', color: '#888' }}>PURGED: <span style={{ color: 'var(--neon-cyan)', fontWeight: 900 }}>{selectedTower.killCount}</span></div>
+                                        <div style={{ fontSize: '0.75rem', color: '#888' }}>PURGED: <span style={{ color: 'var(--neon-cyan)', fontWeight: 900 }}>{killCount}</span></div>
+                                        <div style={{ fontSize: '0.75rem', color: '#888' }}>DAMAGE: <span style={{ color: '#fff', fontWeight: 900 }}>{selectedTower.getEffectiveDamage()}{selectedTower.tier < 3 && selectedTower.config.damage > 0 && ` > ${selectedTower.getEffectiveDamage() * 2}`}</span></div>
                                         <div style={{ fontSize: '0.75rem', color: '#888' }}>TIER: <span style={{ color: '#fff', fontWeight: 900 }}>0{selectedTower.tier}</span></div>
-                                        <div style={{ fontSize: '0.75rem', color: '#888' }}>TARGET: <span onClick={() => selectedTower.cycleTargetMode()} style={{ color: 'var(--neon-cyan)', fontWeight: 900, cursor: 'pointer', borderBottom: '1px dashed var(--neon-cyan)' }}>{getTargetModeLabel(selectedTower.targetMode)}</span></div>
+                                        <div style={{ fontSize: '0.75rem', color: '#888' }}>TARGET: <span onClick={() => towerManager?.cycleSelectedTarget()} style={{ color: 'var(--neon-cyan)', fontWeight: 900, cursor: 'pointer', borderBottom: '1px dashed var(--neon-cyan)' }}>{getTargetModeLabel(selectedTower.targetMode)}</span></div>
                                     </div>
                                     <div style={{ display: 'flex', gap: '0.6rem', marginTop: '0.6rem' }}>
-                                        <button onClick={() => towerManager?.upgradeSelectedTower()} disabled={selectedTower.tier >= 3} style={{ flex: 1, height: '2.2rem', background: selectedTower.tier >= 3 ? '#222' : 'var(--neon-cyan)', color: '#000', border: 'none', fontSize: '0.8rem', fontWeight: 900, cursor: selectedTower.tier >= 3 ? 'not-allowed' : 'pointer' }}>
+                                        <button onClick={() => towerManager?.upgradeSelectedTower()} disabled={selectedTower.tier >= 3 || credits < selectedTower.getUpgradeCost()} style={{ flex: 1, height: '2.2rem', background: selectedTower.tier >= 3 ? '#222' : 'var(--neon-cyan)', color: '#000', border: 'none', fontSize: '0.8rem', fontWeight: 900, cursor: selectedTower.tier >= 3 ? 'not-allowed' : 'pointer' }}>
                                             {selectedTower.tier >= 3 ? 'MAX_TIER' : `UPGRADE (${selectedTower.getUpgradeCost()}c)`}
                                         </button>
                                         <button onClick={() => { towerManager?.sellSelectedTower(); setSelectedTower(null); }} style={{ width: '5rem', height: '2.2rem', background: 'transparent', border: '1px solid #ff3300', color: '#ff3300', fontSize: '0.75rem', fontWeight: 900, cursor: 'pointer' }}>RECYCLE</button>
@@ -302,25 +278,25 @@ export const TacticalHUD: React.FC<{ onStartWave: () => void, waveManager?: Wave
                     </div>
 
                     {/* 3. LOGISTICS HUB */}
-                    <div className="module-box" style={{ width: sideSectionWidth, flexShrink: 0, display: 'flex', justifyContent: 'space-between' }}>
-                        <div style={{ width: logisticsSubWidth, display: 'flex', flexDirection: 'column', borderRight: '2px solid #222', paddingRight: '0.5rem' }}>
+                    <div className="module-box" style={{ width: SIDE_WIDTH, flexShrink: 0, display: 'flex', justifyContent: 'space-between' }}>
+                        <div style={{ width: LOGISTICS_WIDTH, display: 'flex', flexDirection: 'column', borderRight: '2px solid #222', paddingRight: '0.5rem' }}>
                             <div style={{ fontSize: '0.7rem', color: themeColor, marginBottom: '0.4rem', letterSpacing: '1px', fontWeight: 900, textAlign: 'right' }}>{isAlert ? <span style={{ color: 'red' }}>!_BREACH_DETECTED_!</span> : "LOGISTICS"}</div>
                             <div style={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: '0.1rem' }}>
                                 <div style={{ textAlign: 'right' }}>
                                     <div style={{ fontSize: '0.75rem', color: '#666', fontWeight: 900 }}>DATA_CREDITS</div>
                                     <div style={{ fontSize: '2.4rem', color: 'var(--neon-cyan)', fontWeight: 900, lineHeight: 1 }}><CreditStream value={credits} /></div>
                                     <div style={{ fontSize: '0.85rem', color: 'var(--neon-cyan)', fontWeight: 900, marginTop: '0.3rem', borderTop: '1px solid rgba(0,255,255,0.2)', paddingTop: '0.2rem' }}>
-                                        YIELD_PROJ: +{projectedYield}c
+                                        LEVEL CLEARED: {Math.round(progress * 100)}%
                                     </div>
                                 </div>
                             </div>
                         </div>
-                        <div style={{ width: logisticsSubWidth, display: 'flex', flexDirection: 'column' }}>
+                        <div style={{ width: LOGISTICS_WIDTH, display: 'flex', flexDirection: 'column' }}>
                             <div style={{ fontSize: '0.7rem', color: themeColor, marginBottom: '0.5rem', letterSpacing: '1px', fontWeight: 900, textAlign: 'right' }}>VITALITY</div>
                             <div style={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: '0.4rem' }}>
                                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}><span style={{ fontSize: '0.8rem', color: '#fff', fontWeight: 900 }}>INTEGRITY</span><span style={{ fontSize: '1.6rem', color: themeColor, fontWeight: 900 }}>{Math.round((integrity / 20) * 100)}%</span></div>
                                 <div style={{ width: '100%', height: '1rem' }}><SegmentedBar progress={integrity / 20} segments={10} color={themeColor} /></div>
-                                <button onClick={() => StateManager.instance.attemptRepair()} disabled={credits < StateManager.instance.getRepairCost() || integrity >= 20} style={{ height: '1.8rem', background: 'transparent', border: `2px solid ${credits < StateManager.instance.getRepairCost() ? '#222' : '#ff3300'}`, color: credits < StateManager.instance.getRepairCost() ? '#333' : '#ff3300', fontSize: '0.8rem', cursor: 'pointer', fontWeight: 900, marginTop: '0.2rem' }}>
+                                <button onClick={() => StateManager.instance.attemptRepair()} disabled={!canRepair} style={{ height: '1.8rem', background: 'transparent', border: `2px solid ${canRepair ? '#ff3300' : '#333'}`, color: canRepair ? '#ff3300' : '#777', fontSize: '0.8rem', cursor: 'pointer', fontWeight: 900, marginTop: '0.2rem' }}>
                                     [ REPAIR ({StateManager.instance.getRepairCost()}c) ]
                                 </button>
                             </div>

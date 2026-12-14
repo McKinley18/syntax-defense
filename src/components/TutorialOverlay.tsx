@@ -1,36 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import { StateManager, AppState } from '../core/StateManager';
+import { VirusSprite } from './VirusSprite';
 import { EnemyType, VISUAL_REGISTRY } from '../VisualRegistry';
+import { TowerManager } from '../systems/TowerManager';
 
-export interface ITutorialWaveManager {
-    generateIntel(wave: number): void;
-}
-
-export enum TutorialStage {
-    OFF,
-    WELCOME,
-    SELECT_TURRET,
-    UPGRADE_BRIEFING,
-    START_WAVE,
-    VICTORY_BRIEF,
-    UPGRADE_DETAIL,
-    VIRAL_INTEL,
-    KERNEL_VITALITY,
-    SESSION_READY,
-    COMPLETE
-}
-
-const VirusIcon = ({ type, color }: { type: EnemyType, color: string }) => {
-    switch(type) {
-        case EnemyType.GLIDER: return <svg viewBox="0 0 20 20" width="24" height="24"><path d="M10 2 L18 16 L10 13 L2 16 Z" fill={color} /></svg>;
-        case EnemyType.STRIDER: return <svg viewBox="0 0 20 20" width="24" height="24"><path d="M10 2 L17 6 V14 L10 18 L3 14 V6 Z" fill={color} /></svg>;
-        case EnemyType.BEHEMOTH: return <svg viewBox="0 0 20 20" width="24" height="24"><rect x="4" y="4" width="12" height="12" fill={color} transform="rotate(45 10 10)" /></svg>;
-        case EnemyType.FRACTAL: return <svg viewBox="0 0 20 20" width="24" height="24"><path d="M4 10 H16 M10 4 V16 M6 6 L14 14 M14 6 L6 14" stroke={color} strokeWidth="2" /></svg>;
-        case EnemyType.PHANTOM: return <svg viewBox="0 0 20 20" width="24" height="24"><circle cx="10" cy="10" r="7" stroke={color} strokeWidth="1" strokeDasharray="2,2" fill="none" /><circle cx="10" cy="10" r="2" fill={color} /></svg>;
-        case EnemyType.WORM: return <svg viewBox="0 0 20 20" width="24" height="24"><rect x="4" y="2" width="12" height="16" rx="2" fill={color} /></svg>;
-        default: return null;
-    }
-};
+type Step = 'WELCOME' | 'PLACE' | 'UPGRADE' | 'RULES' | 'START';
 
 const KernelIcon = () => (
     <svg viewBox="0 0 40 40" width="32" height="32">
@@ -41,159 +15,74 @@ const KernelIcon = () => (
     </svg>
 );
 
-export const TutorialOverlay: React.FC<{ waveManager?: ITutorialWaveManager }> = ({ waveManager }) => {
-    const [stage, setStage] = useState<TutorialStage>(TutorialStage.OFF);
-    const [isVisible, setIsVisible] = useState(false);
-    const [isForceHidden, setIsForceHidden] = useState(false);
+/** Shown once, on a new player's first level. The prep clock waits until it is finished. */
+export const TutorialOverlay: React.FC<{ towerManager: TowerManager }> = ({ towerManager }) => {
+    const [step, setStep] = useState<Step | null>(() => {
+        const s = StateManager.instance;
+        return !s.prefs.hasSeenTutorial && s.currentLevel === 1 && s.currentState === AppState.GAME_PREP ? 'WELCOME' : null;
+    });
 
-    const TUTORIAL_KEY = 'syndef_tutorial_v19'; // V19 Sophisticated Engine
-
+    const isOpen = step !== null;
     useEffect(() => {
-        const checkInit = () => {
-            const hasSeen = localStorage.getItem(TUTORIAL_KEY);
-            const wave = StateManager.instance.currentWave;
-            
-            if (!hasSeen && wave === 0 && stage === TutorialStage.OFF) {
-                setStage(TutorialStage.WELCOME);
-                setIsVisible(true);
-            }
-        };
-        
-        checkInit();
-        const itv = setInterval(checkInit, 500);
-        return () => clearInterval(itv);
-    }, [stage]);
+        if (!isOpen) return;
+        StateManager.instance.isTutorialActive = true;
+        return () => { StateManager.instance.isTutorialActive = false; };
+    }, [isOpen]);
 
-    useEffect(() => {
-        if (!isVisible) return;
-
-        const monitor = setInterval(() => {
-            const selected = StateManager.instance.selectedTurretType;
-            const credits = StateManager.instance.credits;
-            const wave = StateManager.instance.currentWave;
-
-            if (stage === TutorialStage.SELECT_TURRET) {
-                if (selected !== null && !isForceHidden) setIsForceHidden(true);
-                if (credits < 500) {
-                    setStage(TutorialStage.UPGRADE_BRIEFING);
-                    setIsForceHidden(false);
-                }
-            }
-
-            if (stage === TutorialStage.START_WAVE && StateManager.instance.currentState === AppState.GAME_WAVE) {
-                setStage(TutorialStage.VICTORY_BRIEF);
-                setIsForceHidden(true); 
-            }
-
-            if (stage === TutorialStage.VICTORY_BRIEF && wave === 1) {
-                setIsForceHidden(false);
-            }
-        }, 200);
-        return () => clearInterval(monitor);
-    }, [stage, isVisible, isForceHidden]);
-
-    if (!isVisible || isForceHidden) return null;
-
-    const getStageData = () => {
-        switch(stage) {
-            case TutorialStage.WELCOME:
-                return {
-                    title: "CRITICAL_SYSTEM_ALERT",
-                    body: "Operator, the Syntax Kernel is under viral assault. Intercept viral packets before they breach the core on the right.",
-                    btn: "ACKNOWLEDGE",
-                    next: TutorialStage.SELECT_TURRET,
-                    pos: 'center',
-                    icon: <KernelIcon />
-                };
-            case TutorialStage.SELECT_TURRET:
-                return {
-                    title: "PROTOCOL_ACQUISITION",
-                    body: "Select the PULSE_NODE from your Protocol Deck (Center). Once selected, tap directly on a grid node to anchor it.",
-                    btn: null, next: null, pos: 'top'
-                };
-            case TutorialStage.UPGRADE_BRIEFING:
-                return {
-                    title: "DEPLOYMENT_SUCCESS",
-                    body: "Excellent. Your unit is now monitoring the data-path. Execute INITIATE_WAVE to test system integrity.",
-                    btn: "PROCEED TO COMBAT",
-                    next: TutorialStage.START_WAVE,
-                    pos: 'center'
-                };
-            case TutorialStage.START_WAVE:
-                return {
-                    title: "COMBAT_INITIATION",
-                    body: "Infrastructure operational. Click INITIATE_WAVE (Left) to begin defense testing.",
-                    btn: null, next: null, pos: 'top'
-                };
-            case TutorialStage.VICTORY_BRIEF:
-                return {
-                    title: "THREAT_NEUTRALIZED",
-                    body: "Viral packet intercepted. Mission success. Stay focused, Operator—we have much to cover before live combat.",
-                    btn: "CONTINUE BRIEFING",
-                    next: TutorialStage.UPGRADE_DETAIL,
-                    pos: 'center'
-                };
-            case TutorialStage.UPGRADE_DETAIL:
-                return {
-                    title: "PROTOCOL_OVERCLOCKING",
-                    body: "You can click on any placed unit to access the UPGRADE menu. Overclocking increases DMG and Range. Every unit has 3 Tiers of optimization.",
-                    btn: "UNDERSTOOD",
-                    next: TutorialStage.VIRAL_INTEL,
-                    pos: 'center'
-                };
-            case TutorialStage.VIRAL_INTEL:
-                return {
-                    title: "VIRAL_INTELLIGENCE",
-                    body: "There are 6 known viral strains. Each has unique speed and integrity profiles. Diversify your defenses accordingly.",
-                    btn: "SYSTEMS_ACK",
-                    next: TutorialStage.KERNEL_VITALITY,
-                    pos: 'center',
-                    icon: (
-                        <div style={{ display: 'flex', gap: '8px', justifyContent: 'center', margin: '8px 0' }}>
-                            {Object.keys(VISUAL_REGISTRY).map(type => (
-                                <VirusIcon key={type} type={Number(type) as EnemyType} color={`#${VISUAL_REGISTRY[Number(type) as EnemyType].color.toString(16).padStart(6, '0')}`} />
-                            ))}
-                        </div>
-                    )
-                };
-            case TutorialStage.KERNEL_VITALITY:
-                return {
-                    title: "KERNEL_VITAL_SIGNS",
-                    body: "The Kernel can only withstand 20 breaches. Monitor the Integrity bar and use REPAIR KERNEL if tokens permit.",
-                    btn: "PROTOCOL_SYNC",
-                    next: TutorialStage.SESSION_READY,
-                    pos: 'center',
-                    icon: <KernelIcon />
-                };
-            case TutorialStage.SESSION_READY:
-                return {
-                    title: "AUTHORIZATION_COMPLETE",
-                    body: "Onboarding complete. The system is now initializing the SESSION_UNIQUE TOPOLOGY. Good luck, Operator.",
-                    btn: "INITIALIZE LIVE COMBAT",
-                    next: TutorialStage.COMPLETE,
-                    pos: 'center'
-                };
-            default: return null;
-        }
+    const finish = () => {
+        StateManager.instance.setPrefs({ hasSeenTutorial: true });
+        setStep(null);
     };
 
-    const data = getStageData();
-    if (!data) return null;
+    // Move on as soon as the player does what the step asks.
+    useEffect(() => {
+        if (step === null) return;
+        const s = StateManager.instance;
+        const unsubs = [
+            s.subscribe('state', state => { if (state === AppState.GAME_WAVE) finish(); }),
+            s.subscribe('credits', () => { if (step === 'PLACE' && towerManager.towers.length > 0) setStep('UPGRADE'); })
+        ];
+        return () => unsubs.forEach(fn => fn());
+    }, [step, towerManager]);
 
-    const handleNext = () => {
-        if (stage === TutorialStage.SESSION_READY) {
-            localStorage.setItem(TUTORIAL_KEY, 'true');
-            if (waveManager) {
-                // HARD TRANSITION TO WAVE 1
-                StateManager.instance.currentWave = 1;
-                waveManager.generateIntel(1);
-                StateManager.instance.transitionTo(AppState.WAVE_COMPLETED);
-            }
-            setIsVisible(false);
-        } else if (data.next !== null) {
-            setStage(data.next);
+    if (step === null) return null;
+
+    const data: { title: string, body: string, btn: string | null, next?: Step, pos: 'center' | 'top', icon?: React.ReactNode } = {
+        WELCOME: {
+            title: "KERNEL UNDER ATTACK",
+            body: "Viruses enter on the left and follow the path to the Kernel on the right. Stop them before they reach it.",
+            btn: "CONTINUE", next: 'PLACE' as Step, pos: 'center' as const, icon: <KernelIcon />
+        },
+        PLACE: {
+            title: "PLACE A TOWER",
+            body: "Click PULSE_NODE at the bottom of the screen, then click a grid square beside the path. Right-click or Esc cancels.",
+            btn: null, pos: 'top' as const
+        },
+        UPGRADE: {
+            title: "UPGRADE AND SELL",
+            body: "Click a placed tower to upgrade it, change what it targets, or sell it for 75% of its cost. Towers have 3 tiers.",
+            btn: "CONTINUE", next: 'RULES' as Step, pos: 'center' as const
+        },
+        RULES: {
+            title: "EVERY LEVEL IS NEW",
+            body: "Each level has a new random map and new viruses, so you rebuild with fresh credits. Later levels bring more waves and more viruses, and every 10th level has a boss. Each virus always has the same health. You lose if 20 get through.",
+            btn: "CONTINUE", next: 'START' as Step, pos: 'center' as const,
+            icon: (
+                <div style={{ display: 'flex', gap: '8px', justifyContent: 'center', margin: '8px 0' }}>
+                    {Object.keys(VISUAL_REGISTRY).filter(type => !VISUAL_REGISTRY[Number(type) as EnemyType].boss).map(type => (
+                        <VirusSprite key={type} type={Number(type) as EnemyType} />
+                    ))}
+                </div>
+            )
+        },
+        START: {
+            title: "READY",
+            body: "Spend the rest of your credits, then click START_LEVEL at the bottom left.",
+            btn: null, pos: 'top' as const
         }
-    };
+    }[step];
+
+    const handleNext = () => { if (data.next) setStep(data.next); };
 
     return (
         <div className="tutorial-ui-layer" style={{
@@ -208,7 +97,8 @@ export const TutorialOverlay: React.FC<{ waveManager?: ITutorialWaveManager }> =
                 border: '0.15rem solid var(--neon-cyan)', padding: '1.5rem',
                 boxShadow: '0 0 40px rgba(0, 255, 255, 0.3)',
                 display: 'flex', flexDirection: 'column', gap: '1rem',
-                pointerEvents: 'auto'
+                // The banner must not block clicks on the map behind it.
+                pointerEvents: data.pos === 'top' ? 'none' : 'auto', position: 'relative'
             }}>
                 <div style={{ color: 'var(--neon-cyan)', fontSize: '1rem', fontWeight: 900, borderBottom: '1px solid rgba(0,255,255,0.2)', paddingBottom: '0.5rem', letterSpacing: '2px' }}>
                     {data.title}
@@ -217,6 +107,9 @@ export const TutorialOverlay: React.FC<{ waveManager?: ITutorialWaveManager }> =
                 <div style={{ color: '#fff', fontSize: '0.85rem', lineHeight: 1.5, fontFamily: 'monospace' }}>
                     {data.body}
                 </div>
+                <button onClick={finish} style={{ position: 'absolute', top: '0.8rem', right: '1rem', background: 'transparent', border: 'none', color: '#aaa', cursor: 'pointer', fontSize: '0.75rem', pointerEvents: 'auto' }}>
+                    SKIP
+                </button>
                 {data.btn ? (
                     <button className="blue-button" onClick={handleNext} style={{ height: '2.8rem', fontSize: '0.9rem', marginTop: '0.5rem', background: 'var(--neon-cyan)', color: '#000' }}>
                         {data.btn}

@@ -1,238 +1,276 @@
+import * as PIXI from 'pixi.js';
 import { StateManager, AppState } from '../core/StateManager';
+import { generateLevel, LevelPlan, WAVE_GAP } from '../core/Level';
 import { PathManager } from './PathManager';
 import { MapManager } from './MapManager';
 import { TowerManager } from './TowerManager';
-import { Enemy } from '../entities/Enemy';
-import { EnemyType, VISUAL_REGISTRY } from '../VisualRegistry';
-import { Kernel } from '../entities/Kernel';
 import { AudioManager } from './AudioManager';
-import * as PIXI from 'pixi.js';
+import { Enemy } from '../entities/Enemy';
+import { Effects } from './Effects';
+import { WAVE_MESSAGES } from '../core/Messages';
+import { Kernel } from '../entities/Kernel';
+import { EnemyType, VISUAL_REGISTRY } from '../VisualRegistry';
 
-interface TacticalRow {
-    units: (Enemy | null)[];
-    distance: number;
-}
+interface Spawn { type: EnemyType; count: 1 | 2; time: number; wave: number; }
+
+const BOSS_DAMAGE = 10;  // integrity lost when a boss reaches the Kernel
+const LOCK_EVERY = 300;  // Ransomware ability, in frames
+const LOCK_FRAMES = 240;
+const LOCK_REACH = 260;
 
 /**
- * WAVE MANAGER v99.13: Authoritative State Handling
- * THE DEFINITIVE FIX: Uses transitionTo() for all state changes to ensure UI sync.
+ * WAVE MANAGER
+ * Runs one level: preparation, its waves in sequence, then the hand-off to the next level.
+ * All timing uses simulation frames, so pausing and 2X speed cannot disturb spawns.
  */
 export class WaveManager {
-    private pathManager: PathManager;
-    private mapManager: MapManager;
-    private towerManager: TowerManager;
-    private kernel: Kernel;
-    
-    public rows: TacticalRow[] = [];
-    private spawnQueue: { type: EnemyType, delay: number, mult: number }[] = []; 
-    private nextSpawnTime: number = 0;
-    private container: PIXI.Container;
-    private waveInProgress: boolean = false;
+    public plan!: LevelPlan;
+    public enemies: Enemy[] = [];
+    public prepTimer = 0;
+    public activeWave = 0;
 
-    public nextWaveIntel: {type: EnemyType, mult: number}[] = [];
-    public totalWaveUnits: number = 0;
-    public prepTimer: number = 0;
-    private readonly PREP_DURATION = 10; 
-    
-    private readonly LATERAL_OFFSET = 20;
-    private readonly MAX_UNITS_PER_WAVE = 50; 
+    private readonly container = new PIXI.Container();
+    private readonly pool: Enemy[] = [];
+    private readonly born: Enemy[] = [];
+    private spawns: Spawn[] = [];
+    private nextSpawn = 0;
+    private clock = 0;
+    private creditsPerReward = 0;
+    private creditRemainder = 0;
 
-    constructor(mapManager: MapManager, towerManager: TowerManager, pathManager: PathManager, kernel: Kernel) {
-        this.mapManager = mapManager;
-        this.towerManager = towerManager;
-        this.pathManager = pathManager;
-        this.kernel = kernel;
-        this.container = new PIXI.Container();
-        this.prepTimer = this.PREP_DURATION;
-        this.generateIntel(StateManager.instance.currentWave);
+    private readonly PREP_SECONDS = 20;
+    private readonly LANE_OFFSET = 20;
+
+    constructor(
+        private readonly mapManager: MapManager,
+        private readonly towerManager: TowerManager,
+        private readonly pathManager: PathManager,
+        private readonly kernel: Kernel,
+        private readonly effects: Effects
+    ) {
+        this.container.eventMode = 'none';
+        this.loadPlan();
+        this.buildMap();
     }
 
     public getContainer() { return this.container; }
 
+    private loadPlan() {
+        const s = StateManager.instance;
+        this.plan = generateLevel(s.seed, s.currentLevel, s.gameMode);
+    }
+
+    /** Lays out the current level: new map, empty grid, fresh prep clock. */
+    private buildMap() {
+        this.towerManager.clearAllTowers();
+        this.pathManager.setPath(this.plan.path);
+        this.mapManager.setPathFromCells(this.pathManager.pathCells);
+        this.kernel.setPosition(this.pathManager.endNodePos.x, this.pathManager.endNodePos.y);
+        this.kernel.update(0);
+        this.prepTimer = this.PREP_SECONDS;
+        this.activeWave = 0;
+        this.spawns = [];
+        this.nextSpawn = 0;
+    }
+
     public confirmIntel() {
-        if (StateManager.instance.currentState === AppState.WAVE_COMPLETED) {
-            this.towerManager.clearAllTowers();
-            this.pathManager.generatePath(StateManager.instance.currentWave);
-            this.mapManager.setPathFromCells(this.pathManager.pathCells);
-            this.kernel.setPosition(this.pathManager.endNodePos.x, this.pathManager.endNodePos.y);
-            this.kernel.update(0);
+        const s = StateManager.instance;
+        if (s.currentState !== AppState.WAVE_COMPLETED) return;
+        this.buildMap();
+        if (s.gameMode === 'HARDCORE') this.startLevel();
+        else s.transitionTo(AppState.WAVE_PREP);
+    }
 
-            if (StateManager.instance.gameMode === 'HARDCORE') {
-                this.startWave();
-            } else {
-                this.prepTimer = this.PREP_DURATION;
-                StateManager.instance.transitionTo(AppState.WAVE_PREP);
+    public startLevel() {
+        const s = StateManager.instance;
+        s.waveCreditsEarned = 0;
+        s.wavePurgedCount = 0;
+        s.waveDamageTaken = 0;
+
+        this.spawns = [];
+        let time = 0;
+        let rewardTotal = 0;
+        this.plan.waves.forEach((wave, index) => {
+            for (const group of wave) {
+                this.spawns.push({ ...group, time, wave: index + 1 });
+                rewardTotal += VISUAL_REGISTRY[group.type].reward * group.count;
+                time += this.plan.rowInterval;
             }
-        }
-    }
-
-    public startWave() {
-        StateManager.instance.waveCreditsEarned = 0;
-        StateManager.instance.wavePurgedCount = 0;
-
-        AudioManager.getInstance().playBreach();
-        window.dispatchEvent(new CustomEvent('syndef-shake', { detail: 10 }));
-
-        this.rows.forEach(r => r.units.forEach(u => {
-            if (u) this.container.removeChild(u.container);
-        }));
-        this.rows = [];
-        this.spawnQueue = [];
-
-        let currentDelay = 0;
-        const rowInterval = 600; 
-        const blockInterval = 2000;
-
-        for (let i = 0; i < this.nextWaveIntel.length; i += 2) {
-            const entryA = this.nextWaveIntel[i];
-            const entryB = this.nextWaveIntel[i+1] || entryA;
-            this.spawnQueue.push({ type: entryA.type, delay: currentDelay, mult: entryA.mult });
-            if ((i / 2 + 1) % 5 === 0) currentDelay += blockInterval;
-            else currentDelay += rowInterval;
-        }
-
-        this.nextSpawnTime = Date.now();
-        this.waveInProgress = true;
-        StateManager.instance.transitionTo(AppState.GAME_WAVE);
-    }
-
-    public generateIntel(wave: number) {
-        this.nextWaveIntel = [];
-        const baseBudget = 150;
-        const modeMult = StateManager.instance.gameMode === 'HARDCORE' ? 1.25 : 1.0;
-        const growth = (1.0 + 0.6 * wave) * Math.pow(1.12, wave) * modeMult;
-        let remainingBudget = baseBudget * growth;
-
-        const densityCap = this.MAX_UNITS_PER_WAVE;
-        let powerMult = 1.0 + (wave * 0.15); 
-        if (remainingBudget > 5000) {
-            powerMult *= (remainingBudget / 5000);
-            remainingBudget = 5000;
-        }
-
-        const allTypes = [EnemyType.BOSS, EnemyType.PHANTOM, EnemyType.BEHEMOTH, EnemyType.FRACTAL, EnemyType.WORM, EnemyType.STRIDER, EnemyType.GLIDER];
-        const availableTypes = allTypes.filter(t => {
-            if (t === EnemyType.BOSS) return wave > 0 && wave % 10 === 0;
-            return wave >= (t === EnemyType.GLIDER ? 0 : t === EnemyType.STRIDER ? 2 : t === EnemyType.BEHEMOTH ? 5 : t === EnemyType.FRACTAL ? 8 : 12);
+            time += WAVE_GAP;
         });
-
-        while (remainingBudget > 20 && this.nextWaveIntel.length < densityCap) {
-            let selectedType = availableTypes[0]; 
-            for(const t of availableTypes) {
-                if (VISUAL_REGISTRY[t].threat * 2 <= remainingBudget) {
-                    selectedType = t;
-                    break;
-                }
-            }
-            const cost = VISUAL_REGISTRY[selectedType].threat * 2;
-            this.nextWaveIntel.push({type: selectedType, mult: powerMult}, {type: selectedType, mult: powerMult});
-            remainingBudget -= cost;
-        }
-        this.totalWaveUnits = this.nextWaveIntel.length;
+        this.creditsPerReward = this.plan.killCredits / rewardTotal;
+        this.creditRemainder = 0;
+        this.nextSpawn = 0;
+        this.clock = 0;
+        s.transitionTo(AppState.GAME_WAVE);
     }
 
     public update(dt: number) {
-        const state = StateManager.instance.currentState;
-        
-        if (state === AppState.WAVE_PREP || state === AppState.GAME_PREP) {
-            this.prepTimer -= (dt / 60) * StateManager.instance.gameSpeed;
-            if (this.prepTimer <= 0) {
-                this.prepTimer = 0;
-                this.startWave();
-            }
+        const s = StateManager.instance;
+        if (s.currentState === AppState.WAVE_PREP || s.currentState === AppState.GAME_PREP) {
+            if (s.isTutorialActive) return;
+            this.prepTimer = Math.max(0, this.prepTimer - dt / 60);
+            if (this.prepTimer === 0) this.startLevel();
+            return;
+        }
+        if (s.currentState !== AppState.GAME_WAVE) return;
+
+        this.clock += dt;
+        while (this.nextSpawn < this.spawns.length && this.clock >= this.spawns[this.nextSpawn].time) {
+            this.spawn(this.spawns[this.nextSpawn++]);
         }
 
-        if (state !== AppState.GAME_WAVE) return;
-
-        const now = Date.now();
-        const baseTime = this.nextSpawnTime;
-        const gameSpeed = StateManager.instance.gameSpeed;
-
-        while (this.spawnQueue.length > 0) {
-            const elapsed = (now - baseTime) * gameSpeed;
-            if (elapsed >= this.spawnQueue[0].delay) {
-                const nextA = this.spawnQueue.shift()!;
-                const u1 = new Enemy(nextA.type, nextA.mult);
-                const u2 = new Enemy(nextA.type, nextA.mult);
-                this.rows.push({ units: [u1, u2], distance: 0 });
-                this.container.addChild(u1.container, u2.container);
-                StateManager.instance.discoverEnemy(nextA.type);
-            } else break;
-        }
-
-        let anyNearKernel = false;
-        for (let i = this.rows.length - 1; i >= 0; i--) {
-            const row = this.rows[i];
-            const livingUnits = row.units.filter(u => u !== null);
-            const allStunned = livingUnits.length > 0 && livingUnits.every(u => u!.isStunned);
-            
-            if (!allStunned) row.distance += 1.5 * dt * gameSpeed;
-            livingUnits.forEach(u => u!.update(dt));
-
-            const transform = this.pathManager.getTransformAtDistance(row.distance);
-            row.units.forEach((u, idx) => {
-                if (u) {
-                    u.distance = row.distance;
-                    const offset = idx === 0 ? -this.LATERAL_OFFSET : this.LATERAL_OFFSET;
-                    u.project(transform.x, transform.y, transform.rotation, offset);
-                }
-            });
-
-            if (row.distance > this.pathManager.totalLength - 10) {
-                row.units.forEach(u => {
-                    if (u) {
-                        this.container.removeChild(u.container);
-                        StateManager.instance.takeDamage(1);
-                    }
-                });
-                this.rows.splice(i, 1);
-                continue;
+        let nearKernel = false;
+        let kept = 0;
+        let damage = 0;
+        for (const e of this.enemies) {
+            if (!e.isDead) e.update(dt, this.pathManager);
+            if (e.isDead) {
+                this.onKilled(e);
+                this.recycle(e);
+            } else if (e.isFinished) {
+                damage += e.config.boss ? BOSS_DAMAGE : 1;
+                this.recycle(e);
+            } else {
+                if (e.config.boss) this.useAbility(e, dt);
+                if (e.container.x > 1440) nearKernel = true;
+                this.enemies[kept++] = e;
             }
-
-            for (let j = row.units.length - 1; j >= 0; j--) {
-                const u = row.units[j];
-                if (u && u.isDead) {
-                    const baseReward = VISUAL_REGISTRY[u.type].reward;
-                    StateManager.instance.addCredits(baseReward);
-                    StateManager.instance.totalPurged++;
-                    StateManager.instance.wavePurgedCount++;
-                    this.container.removeChild(u.container);
-                    row.units[j] = null;
-                }
-            }
-            if (row.units.every(u => u === null)) this.rows.splice(i, 1);
-            else if (transform.x > 1440) anyNearKernel = true;
         }
+        this.enemies.length = kept;
+        if (this.born.length > 0) {
+            this.enemies.push(...this.born);
+            this.born.length = 0;
+        }
+        s.nearKernelAlert = nearKernel;
 
-        StateManager.instance.nearKernelAlert = anyNearKernel;
+        if (damage > 0) {
+            AudioManager.getInstance().playBreach();
+            window.dispatchEvent(new CustomEvent('syndef-shake', { detail: 4 + damage }));
+            s.takeDamage(damage);
+        }
+        if (s.integrity <= 0) return; // the run is over, so the level cannot also be won
 
-        if (this.waveInProgress && this.spawnQueue.length === 0 && this.rows.length === 0) {
-            this.waveInProgress = false;
-            const bonus = this.getEndWaveBonus();
-            StateManager.instance.applyWaveBonuses(bonus);
-            StateManager.instance.currentWave++;
-            StateManager.instance.saveGame(this.towerManager.towers);
-            this.generateIntel(StateManager.instance.currentWave);
-            StateManager.instance.transitionTo(AppState.WAVE_COMPLETED);
+        if (this.nextSpawn === this.spawns.length && this.enemies.length === 0) this.completeLevel();
+    }
+
+    private spawn(group: Spawn) {
+        if (group.wave !== this.activeWave) {
+            this.activeWave = group.wave;
+            const isBossWave = this.plan.bosses.length > 0 && group.wave === this.plan.waves.length;
+            if (isBossWave) {
+                AudioManager.getInstance().playBossRoar();
+                StateManager.instance.notify('boss', this.plan.bosses);
+            } else {
+                AudioManager.getInstance().playWaveAlarm();
+                StateManager.instance.notify('log', WAVE_MESSAGES[(this.plan.level * 5 + group.wave) % WAVE_MESSAGES.length]);
+            }
+            window.dispatchEvent(new CustomEvent('syndef-shake', { detail: isBossWave ? 14 : 6 }));
+        }
+        for (let i = 0; i < group.count; i++) {
+            const offset = group.count === 1 ? 0 : (i === 0 ? -this.LANE_OFFSET : this.LANE_OFFSET);
+            this.enemies.push(this.release(group.type, offset, 0, false));
+        }
+        StateManager.instance.discoverEnemy(group.type);
+    }
+
+    private release(type: EnemyType, offset: number, distance: number, isOffspring: boolean) {
+        const enemy = this.pool.pop() ?? this.createEnemy();
+        enemy.reset(type, offset, this.pathManager, distance, isOffspring);
+        enemy.container.visible = true;
+        return enemy;
+    }
+
+    /** Units released by another unit. They join the level after the current update. */
+    private releaseFrom(parent: Enemy, type: EnemyType, count: number) {
+        for (let i = 0; i < count; i++) {
+            const offset = i % 2 === 0 ? -this.LANE_OFFSET : this.LANE_OFFSET;
+            this.born.push(this.release(type, offset, Math.max(0, parent.distance - Math.floor(i / 2) * 30), true));
+        }
+        StateManager.instance.discoverEnemy(type);
+    }
+
+    private onKilled(e: Enemy) {
+        this.effects.shatter(e.container.x, e.container.y, e.config.color, e.config.boss ? 60 : 7);
+        if (e.config.boss) {
+            AudioManager.getInstance().playBossDeath();
+            window.dispatchEvent(new CustomEvent('syndef-shake', { detail: 18 }));
+        } else {
+            AudioManager.getInstance().playPurge();
+        }
+        const split = e.config.splitsInto;
+        if (split) this.releaseFrom(e, split.type, split.count);
+        this.reward(e);
+    }
+
+    private useAbility(e: Enemy, dt: number) {
+        if (e.type === EnemyType.BOSS_CRUSHER) {
+            const lost = Math.floor((1 - e.hp / e.maxHp) * 4);
+            while (e.quartersLost < lost) {
+                e.quartersLost++;
+                this.releaseFrom(e, EnemyType.STRIDER, 2);
+            }
+        } else if (e.type === EnemyType.BOSS_RANSOMWARE) {
+            e.abilityTimer += dt;
+            if (e.abilityTimer < LOCK_EVERY) return;
+            e.abilityTimer = 0;
+            const tower = this.towerManager.lockNearest(e.container.x, e.container.y, LOCK_REACH, LOCK_FRAMES);
+            if (!tower) return;
+            this.effects.beam(e.container.x, e.container.y, tower.container.x, tower.container.y, 0xff2200, 3, 25);
+            AudioManager.getInstance().playLock();
         }
     }
 
-    public get enemies(): Enemy[] {
-        const all: Enemy[] = [];
-        this.rows.forEach(r => r.units.forEach(u => { if (u) all.push(u); }));
-        return all;
+    /** Combined health of the bosses on the map, for the bar at the top of the screen. */
+    public getBossHealth(): number | null {
+        let hp = 0, max = 0;
+        for (const e of this.enemies) if (e.config.boss) { hp += e.hp; max += e.maxHp; }
+        return max === 0 ? null : hp / max;
     }
 
-    public getRemainingRewards(): number {
-        let total = 0;
-        this.rows.forEach(r => r.units.forEach(u => { if (u) total += VISUAL_REGISTRY[u.type].reward; }));
-        this.spawnQueue.forEach(s => total += VISUAL_REGISTRY[s.type].reward);
-        return total;
+    private createEnemy() {
+        const enemy = new Enemy();
+        this.container.addChild(enemy.container);
+        return enemy;
     }
 
-    public getEndWaveBonus(): number {
-        const wave = StateManager.instance.currentWave;
-        if (StateManager.instance.gameMode === 'HARDCORE') return 200 + (wave * 50);
-        return Math.max(1500, 450 + (wave * 150));
+    private recycle(e: Enemy) {
+        e.container.visible = false;
+        this.pool.push(e);
+    }
+
+    private reward(e: Enemy) {
+        const s = StateManager.instance;
+        s.totalPurged++;
+        s.wavePurgedCount++;
+        if (e.isOffspring) return;
+        // Carry the fraction so the level pays out exactly its planned amount.
+        this.creditRemainder += e.config.reward * this.creditsPerReward;
+        const whole = Math.floor(this.creditRemainder + 1e-6);
+        this.creditRemainder -= whole;
+        if (whole > 0) {
+            s.waveCreditsEarned += whole;
+            s.addCredits(whole);
+        }
+    }
+
+    private completeLevel() {
+        const s = StateManager.instance;
+        s.advanceLevel();
+        this.loadPlan();
+        s.transitionTo(AppState.WAVE_COMPLETED);
+    }
+
+    /** Share of the level's units that have been dealt with, from 0 to 1. */
+    public getProgress(): number {
+        let waiting = this.enemies.filter(e => !e.isOffspring).length;
+        for (let i = this.nextSpawn; i < this.spawns.length; i++) waiting += this.spawns[i].count;
+        return this.spawns.length === 0 ? 0 : 1 - waiting / this.plan.totalEnemies;
+    }
+
+    public destroy() {
+        this.container.destroy({ children: true });
+        this.enemies = [];
+        this.pool.length = 0;
     }
 }

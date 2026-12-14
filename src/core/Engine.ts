@@ -26,6 +26,7 @@ export class Engine {
             if (this.app.canvas.parentElement !== container) {
                 container.appendChild(this.app.canvas);
             }
+            this.app.resizeTo = container; // otherwise it keeps measuring the old, removed element
             this.app.stage.visible = true;
             this.app.stage.alpha = 1;
             this.app.ticker.start(); // Ensure engine is pumping
@@ -33,7 +34,11 @@ export class Engine {
             return;
         }
 
-        if (this._initPromise) return this._initPromise;
+        if (this._initPromise) {
+            await this._initPromise;
+            if (this._initialized) await this.init(container);
+            return;
+        }
 
         this._initPromise = (async () => {
             try {
@@ -41,7 +46,8 @@ export class Engine {
                     background: '#000',
                     resizeTo: container,
                     antialias: true,
-                    resolution: window.devicePixelRatio || 1,
+                    // Above 2x the extra pixels cost a lot and are hard to see.
+                    resolution: Math.min(window.devicePixelRatio || 1, 2),
                     autoDensity: true,
                 });
 
