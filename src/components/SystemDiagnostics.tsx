@@ -69,7 +69,7 @@ export const SystemDiagnostics: React.FC<{ onClose?: () => void }> = ({ onClose 
             
             <div style={{ 
                 width: 'min(90vw, 65rem)',
-                height: 'min(90vh, 50rem)',
+                height: 'min(calc(var(--app-h, 100vh) * 0.9), 50rem)',
                 border: '1px solid #00ffff33', backgroundColor: 'rgba(0,10,25,0.98)',
                 display: 'flex', flexDirection: 'column', zIndex: 1, borderRadius: '4px', 
                 boxShadow: '0 0 80px rgba(0,0,0,1.0)', overflow: 'hidden'

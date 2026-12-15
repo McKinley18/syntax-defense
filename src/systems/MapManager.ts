@@ -17,6 +17,10 @@ export class MapManager {
     private pathGraphics: PIXI.Graphics;
     private borderGraphics: PIXI.Graphics;
     private corruption = -1;
+    /** Stage units per screen pixel, so lines never get thinner than about one pixel. */
+    private pixel = 1;
+    private lastPath: GridCoord[] = [];
+    private lastBackdrop: [number, number, number, number] | null = null;
     
     constructor() {
         this.container = new PIXI.Container();
@@ -37,7 +41,20 @@ export class MapManager {
 
     public getContainer() { return this.container; }
 
+    /** Called when the screen changes size, with the map's scale. */
+    public setScreenScale(scale: number) {
+        const pixel = 1 / Math.max(0.01, scale);
+        if (Math.abs(pixel - this.pixel) < 0.001) return;
+        this.pixel = pixel;
+        this.drawGrid();
+        if (this.lastPath.length) this.setPathFromCells(this.lastPath);
+        if (this.lastBackdrop) this.drawBackdrop(...this.lastBackdrop);
+    }
+
+    private lineWidth(base: number) { return Math.max(base, 1.1 * this.pixel); }
+
     public setPathFromCells(pathCells: GridCoord[]) {
+        this.lastPath = pathCells;
         NeuralBrain.getInstance().mapGridAvailability(GRID_COLS, GRID_ROWS, pathCells);
 
         this.pathGraphics.clear();
@@ -62,7 +79,7 @@ export class MapManager {
             if (!pathSet.has(`${x - 1},${y}`)) this.borderGraphics.moveTo(px, py).lineTo(px, py + TILE_SIZE);
             if (!pathSet.has(`${x + 1},${y}`)) this.borderGraphics.moveTo(px + TILE_SIZE, py).lineTo(px + TILE_SIZE, py + TILE_SIZE);
         }
-        this.borderGraphics.stroke({ color: 0xffffff, width: 2, alpha: 0.8 });
+        this.borderGraphics.stroke({ color: 0xffffff, width: this.lineWidth(2), alpha: 0.85 });
     }
 
     /** The grid turns from cyan to red as the Kernel loses integrity. */
@@ -75,11 +92,13 @@ export class MapManager {
     }
 
     /**
-     * Fill the screen around the map with the same square grid, dimmer and not playable,
-     * so any screen shape shows whole squares instead of stretched ones.
+     * Fill the screen around the map with the same lit square grid, so any screen shape shows
+     * whole squares instead of stretched ones. Towers cannot be placed there; a brighter frame
+     * marks the edge of the map.
      * `left`, `top`, `right`, `bottom` are the visible area in stage units.
      */
     public drawBackdrop(left: number, top: number, right: number, bottom: number) {
+        this.lastBackdrop = [left, top, right, bottom];
         const g = this.backdropGraphics;
         g.clear();
         const x0 = Math.floor(left / TILE_SIZE) * TILE_SIZE, x1 = Math.ceil(right / TILE_SIZE) * TILE_SIZE;
@@ -97,9 +116,9 @@ export class MapManager {
                 if (x1 > mapW) g.moveTo(mapW, y).lineTo(x1, y);
             } else g.moveTo(x0, y).lineTo(x1, y);
         }
-        g.stroke({ color: 0xffffff, width: 1, alpha: 0.18 });
+        g.stroke({ color: 0xffffff, width: this.lineWidth(1.5), alpha: 0.7 });
         // Frame around the playable map.
-        g.rect(0, 0, mapW, mapH).stroke({ color: 0xffffff, width: 2, alpha: 0.5 });
+        g.rect(0, 0, mapW, mapH).stroke({ color: 0xffffff, width: this.lineWidth(2.5), alpha: 0.9 });
     }
 
     private drawGrid() {
@@ -112,7 +131,7 @@ export class MapManager {
         for (let y = 0; y <= GRID_ROWS; y++) {
             this.gridGraphics.moveTo(0, y * TILE_SIZE).lineTo(GRID_COLS * TILE_SIZE, y * TILE_SIZE);
         }
-        this.gridGraphics.stroke({ color: 0xffffff, width: 1.5, alpha: 0.7 });
+        this.gridGraphics.stroke({ color: 0xffffff, width: this.lineWidth(1.5), alpha: 0.7 });
 
         // Tactical Node Markers
         for (let x = 0; x < GRID_COLS; x += 5) {

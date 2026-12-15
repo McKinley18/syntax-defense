@@ -3,6 +3,8 @@ import { StateManager, AppState } from '../core/StateManager';
 import { MenuBackground } from './MenuBackground';
 import { AudioManager } from '../systems/AudioManager';
 import { NeuralBrain } from '../systems/NeuralBrain';
+import { CREDIT_LINE } from '../core/Brand';
+import { InstallButton } from './InstallButton';
 
 /**
  * MAIN MENU v99.25: User Session Tracking
@@ -18,11 +20,11 @@ export const MainMenu: React.FC = () => {
     const [glitchedText, setGlitchedText] = useState("SYNTAX DEFENSE");
     
     const titleRef = useRef<HTMLHeadingElement>(null);
-    const isFromSplash = StateManager.instance.previousState === AppState.STUDIO_SPLASH;
+    const isFromSplash = StateManager.instance.previousState === AppState.TERMINAL_BOOT; // first arrival after the intro
 
     const handleSyncMirror = useCallback((alpha: number) => {
         if (titleRef.current) {
-            titleRef.current.style.opacity = alpha.toString();
+            titleRef.current.style.opacity = String(0.25 + 0.75 * alpha);
             const activeColor = isGlitched ? '#ff3300' : 'var(--neon-cyan)';
             const shadowColor = isGlitched ? '#880000' : '#008888';
             const blockShadow = `0 1px 0 ${shadowColor}, 0 2px 0 ${shadowColor}, 0 3px 0 ${shadowColor}, 0 4px 0 ${shadowColor}, 0 8px 15px rgba(0,0,0,0.8)`;
@@ -120,7 +122,7 @@ export const MainMenu: React.FC = () => {
                 <div style={{ position: 'absolute', bottom: '1.5rem', left: '2.5rem', fontSize: '0.7rem', color: 'var(--neon-cyan)', display: 'flex', flexDirection: 'column', gap: '4px', fontWeight: 900, opacity: 0.6 }}>
                     {kernelLogs.map((log, idx) => <div key={idx} style={{ animation: 'log-fade 0.5s forwards' }}>&gt; {log}</div>)}
                 </div>
-                <div style={{ position: 'absolute', bottom: '1.5rem', right: '2.5rem', fontSize: '0.65rem', color: '#222', letterSpacing: '2px' }}>SYNDEF_OS_SECURE_AUTH</div>
+                <div style={{ position: 'absolute', bottom: '1.5rem', right: '2.5rem', fontSize: '0.65rem', color: 'var(--neon-cyan)', fontWeight: 900, letterSpacing: '2px', textShadow: '0 0 6px rgba(0,255,255,0.5)' }}>{CREDIT_LINE}</div>
             </div>
 
             <div style={{ height: '8rem', display: 'flex', alignItems: 'center', justifyContent: 'center', perspective: '1200px', zIndex: 10, marginTop: '10vh', opacity: showBranding ? 1 : 0, transition: 'opacity 1s ease-in' }}>
@@ -170,6 +172,8 @@ export const MainMenu: React.FC = () => {
                     ))}
                 </div>
             </div>
+
+            {showUI && <InstallButton />}
 
             <style>{`
                 button:not(:disabled):hover { background: rgba(0,255,255,0.15) !important; border-color: var(--neon-cyan) !important; transform: scale(1.02); }

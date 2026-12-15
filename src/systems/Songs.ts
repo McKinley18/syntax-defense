@@ -1,6 +1,6 @@
 /**
  * SONGS
- * Written out like a tracker: 16 steps to a bar. Played as dark techno by MusicManager.
+ * Written out like a tracker: 16 steps to a bar. Played as upbeat techno by MusicManager.
  * Lead steps: a note ("A4"), "-" holds it, "." is silence.
  * Drum steps: k kick, K kick and clap, s clap, h closed hat, o open hat, t low thud, "." nothing.
  */
@@ -17,108 +17,108 @@ export interface Song {
 }
 
 export const SONGS: Song[] = [
-    {   // Steady march of something large
-        name: "CORE_LOGIC", bpm: 124, duty: 0.25, arp: 2,
-        chords: ["Am", "Am", "F", "Dm", "Am", "Am", "Bb", "E"],
+    {   // Bright drive into the core
+        name: "CORE_LOGIC", bpm: 128, duty: 0.25, arp: 2,
+        chords: ["C", "G", "Am", "F", "C", "G", "F", "G"],
         lead: [
-            "A4 - . C5 - . B4 . A4 - - . E4 - . .",
-            "A4 - . C5 - . D5 . D#5 - - - D5 . C5 .",
-            "C5 - . A4 - . F4 . . . A4 . C5 - . .",
-            "D5 - . C5 - . A4 . G#4 - - - - - . .",
-            "A4 - . C5 - . B4 . A4 - - . E5 - . .",
-            "D#5 - . E5 - . D#5 . C5 - - - A4 . . .",
-            "A#4 - . D5 - . F5 . E5 - D5 - A#4 - . .",
-            "G#4 - . B4 - . D5 . E5 - - - - - - ."
+            "C5 . E5 . G5 . E5 . C6 - . G5 - . E5 .",
+            "D5 . G5 . B5 . G5 . D6 - . B5 - . G5 .",
+            "E5 . A5 . C6 . A5 . E5 - . C5 - . A4 .",
+            "F5 - . A5 - . C6 . A5 - G5 - F5 - . .",
+            "C5 . E5 . G5 . E5 . C6 - . D6 - . E6 .",
+            "D6 - . B5 - . G5 . B5 - . D6 - . . .",
+            "C6 . A5 . F5 . A5 . C6 - . A5 - . G5 .",
+            "G5 - . B5 - . D6 - - - - - . . . ."
+        ],
+        bass: "..r...r...r..or.",
+        drums: ["khohKhohkhohKhoh", "khohKhohkhohKsKs"]
+    },
+    {   // Full speed through the firewall
+        name: "NEON_BREACH", bpm: 140, duty: 0.25, arp: 1,
+        chords: ["A", "E", "F#m", "D", "A", "E", "D", "E"],
+        lead: [
+            "A5 . C#6 . E6 . C#6 . A5 . E5 . A5 . C#6 .",
+            "B5 . G#5 . E5 . G#5 . B5 - . E6 - . . .",
+            "A5 . F#5 . C#5 . F#5 . A5 . C#6 . A5 . F#5 .",
+            "F#5 - . A5 - . D6 . C#6 - B5 - A5 - . .",
+            "E6 . C#6 . A5 . C#6 . E6 - . A6 - . . .",
+            "G#6 - . E6 - . B5 . E6 - . G#6 - . . .",
+            "F#6 . D6 . A5 . D6 . F#6 - . E6 - . D6 .",
+            "E6 - . D6 - . C#6 . B5 - - - - . . ."
+        ],
+        bass: "rrorrrorrrorrror",
+        drums: ["khohKhohkhohKhoh", "khohKhohkhohKsss"]
+    },
+    {   // Warm current of data
+        name: "LIQUID_DATA", bpm: 124, duty: 0.5, arp: 2,
+        chords: ["F", "C", "Dm", "Bb", "F", "C", "Bb", "C"],
+        lead: [
+            "A5 - - . G5 - . F5 - - . C5 - . . .",
+            "E5 - - . G5 - . C6 - - . G5 - . . .",
+            "F5 - - . A5 - . D6 - - . C6 - A5 - .",
+            "A#5 - - . A5 - . F5 - - - - - . . .",
+            "C6 - - . A5 - . F5 - - . A5 - . C6 .",
+            "E6 - - . D6 - . C6 - - . G5 - . . .",
+            "D6 - - . C6 - . A#5 - - . A5 - G5 - .",
+            "G5 - - - - - . . E5 - - . G5 - . ."
+        ],
+        bass: "..r...r...r...ro",
+        drums: ["k.ohk.ohk.ohk.oh", "k.ohK.ohk.ohK.oh"]
+    },
+    {   // Signal found: arpeggios climbing out of the noise
+        name: "VOID_SIGNAL", bpm: 126, duty: 0.25, arp: 2,
+        chords: ["G", "D", "Em", "C", "G", "D", "C", "D"],
+        lead: [
+            "B5 . D6 . G6 . D6 . B5 . G5 . B5 . D6 .",
+            "A5 . D6 . F#6 . D6 . A5 - . F#5 - . . .",
+            "G5 . B5 . E6 . B5 . G5 . E5 . G5 . B5 .",
+            "C6 - . E6 - . G6 - - - E6 - C6 - . .",
+            "D6 . B5 . G5 . B5 . D6 - . G6 - . . .",
+            "F#6 - . D6 - . A5 . D6 - . F#6 - . A6 .",
+            "G6 . E6 . C6 . E6 . G6 - . E6 - . C6 .",
+            "D6 - . C6 - . B5 . A5 - - - - . . ."
         ],
         bass: "..rr..rr..rr..ro",
         drums: ["khohKhohkhohKhoh", "khohKhohkhohKhss"]
     },
-    {   // Panic: it is already past the firewall
-        name: "NEON_BREACH", bpm: 138, duty: 0.125, arp: 1,
-        chords: ["Em", "F", "Em", "Dm", "Em", "F", "G", "F"],
+    {   // Night drive, windows down
+        name: "GRID_RUNNER", bpm: 132, duty: 0.25, arp: 1,
+        chords: ["D", "A", "Bm", "G", "D", "A", "G", "A"],
         lead: [
-            "E5 . E5 . G5 . F5 . E5 - . B4 - . . .",
-            "F5 . F5 . A5 . G5 . F5 - . C5 - . . .",
-            "E5 . D5 . B4 . D5 . E5 - . G5 - . F5 .",
-            "D5 - . F5 - . E5 . D5 - - . A4 - . .",
-            "B5 - . G5 - . E5 . B5 - A#5 - B5 - . .",
-            "C6 - . A5 - . F5 . C6 - B5 - A5 - . .",
-            "B5 - . A5 - . G5 . D5 - - . G5 - . .",
-            "F5 - E5 - F5 - A5 - G#5 - - - - - . ."
+            "F#5 . A5 . D6 - . F#5 . A5 . D6 - . E6 .",
+            "C#6 . A5 . E5 - . C#6 . A5 . E6 - . . .",
+            "D6 . B5 . F#5 - . D6 . B5 . F#6 - . E6 .",
+            "D6 - . B5 - . G5 . A5 - B5 - D6 - . .",
+            "A6 . F#6 . D6 - . A5 . D6 . F#6 - . A6 .",
+            "E6 . C#6 . A5 - . E6 . C#6 . A6 - . . .",
+            "G6 . D6 . B5 - . G6 . F#6 . E6 - . D6 .",
+            "E6 - . F#6 - . E6 . C#6 - - - - . . ."
         ],
-        bass: "rrorrrorrrorrxor",
-        drums: ["khohKhohkhohKhoh", "khohKhohkhkhKsss"]
-    },
-    {   // Slow drowning in warm data
-        name: "LIQUID_DATA", bpm: 120, duty: 0.5, arp: 2, drone: true,
-        chords: ["Dm", "Bb", "Gm", "A", "Dm", "Bb", "Eb", "A"],
-        lead: [
-            "D5 - - - - . A4 - - . F4 - - . E4 .",
-            "F4 - - - - - - . . . D4 . F4 . A#4 .",
-            "A#4 - - - A4 - - - G4 - - - D4 - - .",
-            "C#5 - - - - - - - - - . . . . . .",
-            "D5 - - - - . F5 - - . E5 - - . D5 .",
-            "A#4 - - - - - - . . . D5 . C5 . A#4 .",
-            "G4 - - - A#4 - - - D#5 - - - D5 - - .",
-            "C#5 - - - E5 - - - A4 - - - - - - ."
-        ],
-        bass: "..r...r...r..fr.",
-        drums: ["k.o.k.o.k.o.k.oh", "k.o.K.o.k.o.K.oh"]
-    },
-    {   // A music box in an empty server room
-        name: "VOID_SIGNAL", bpm: 112, duty: 0.125, arp: 0, drone: true,
-        chords: ["Cm", "Cm", "Ab", "G", "Cm", "Fm", "Db", "G"],
-        lead: [
-            "G5 . D#5 . C5 . D#5 . G5 - - . G5 . . .",
-            "F5 . D5 . B4 . D5 . F5 - - . . . . .",
-            "D#5 . C5 . G#4 . C5 . D#5 . F5 . D#5 . . .",
-            "D5 - - . B4 - - . G4 - - - - . . .",
-            "G5 . D#5 . C5 . D#5 . G5 - - . C6 . . .",
-            "G#5 . F5 . C5 . F5 . G#5 - - . . . . .",
-            "F5 . C#5 . G#4 . C#5 . F5 . F#5 . F5 . . .",
-            "B4 - - - - - . . F#5 - - - - - - ."
-        ],
-        bass: "r.....r...x.....",
-        drums: ["k...k..hk...k..h", "k...K..hk...K.hh"]
-    },
-    {   // Night drive on a road that loops
-        name: "GRID_RUNNER", bpm: 130, duty: 0.25, arp: 1,
-        chords: ["F#m", "D", "E", "C#", "F#m", "D", "G", "C#"],
-        lead: [
-            "F#4 . A4 . C#5 - - . B4 . A4 . B4 - . .",
-            "A4 - - - F#4 - - - D4 - - - . . . .",
-            "E4 . G#4 . B4 - - . C#5 . B4 . G#4 - . .",
-            "F4 - - - G#4 - - - C#5 - - - . . . .",
-            "F#5 - - E5 - - C#5 . A4 . B4 . C#5 - . .",
-            "D5 - - C#5 - - A4 . F#4 - - - . . . .",
-            "G4 . B4 . D5 - - . F5 - . D5 - . B4 .",
-            "C#5 - - - F5 - - - G#5 - - - - - . ."
-        ],
-        bass: ".rro.rro.rro.rxo",
+        bass: ".rro.rro.rro.rro",
         drums: ["khohKhohkhohKhoh", "khohKhohkhohKsKs"]
     }
 ];
 
-/** Title screen: the tune the machine hums when nobody is using it. */
+/** Title screen: a bright, easy loop while the player looks around. */
 export const MENU_SONG: Song = {
-    name: "IDLE_PROCESS", bpm: 100, duty: 0.5, arp: 4, drone: true,
-    chords: ["Am", "F", "Bdim", "E", "Am", "F", "Bb", "E"],
+    name: "IDLE_PROCESS", bpm: 112, duty: 0.5, arp: 2,
+    chords: ["C", "Am", "F", "G", "C", "Am", "F", "G"],
     lead: [
-        "E5 - - - C5 - - - A4 - - - . . . .",
-        "F5 - - - E5 - C5 - A4 - - - . . . .",
-        "D5 - - - B4 - - - F5 - - - . . . .",
-        "E5 - - - - - D#5 - E5 - - - . . . .",
-        "E5 - - - C5 - - - A5 - - - . . . .",
-        "G5 - - - F5 - - - C5 - - - . . . .",
-        "D5 - F5 - E5 - D5 - A#4 - - - . . . .",
-        "G#4 - - - - - - - . . . . . . . ."
+        "E5 - - . G5 - - . C6 - - - . . . .",
+        "C6 - - . B5 - - . A5 - - - . . . .",
+        "A5 - - . C6 - - . F6 - - - E6 - . .",
+        "D6 - - - - - . . B5 - - - . . . .",
+        "E6 - - . D6 - - . C6 - - . G5 - . .",
+        "A5 - - . C6 - - . E6 - - - . . . .",
+        "F6 - - . E6 - - . C6 - - . A5 - . .",
+        "B5 - - - D6 - - - G6 - - - - - . ."
     ],
-    bass: "r.......f.......",
-    drums: ["k...o...k...o..h"]
+    bass: "..r...r...r...r.",
+    drums: ["k.o.k.o.k.o.k.oh", "k.o.K.o.k.o.K.oh"]
 };
 
 export const BOSS_SONG: Song = {
-    name: "BOSS_PROCESS", bpm: 145, duty: 0.25, arp: 1, drone: true,
+    name: "BOSS_PROCESS", bpm: 150, duty: 0.25, arp: 1, drone: true,
     chords: ["Em", "Em", "F", "Bb", "Em", "Em", "C", "B"],
     lead: [
         "E5 - . E5 . D#5 . E5 - . A#4 - - . . .",

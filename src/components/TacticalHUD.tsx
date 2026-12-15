@@ -1,7 +1,7 @@
 import { HUD_SHARE } from '../core/Engine';
 import React, { useState, useEffect, useRef } from 'react';
 import { StateManager, AppState } from '../core/StateManager';
-import { TOWER_CONFIGS, TowerType, Tower, TargetMode } from '../entities/Tower';
+import { TOWER_CONFIGS, TowerType } from '../entities/Tower';
 import { AudioManager } from '../systems/AudioManager';
 import { WaveManager } from '../systems/WaveManager';
 import { TowerManager } from '../systems/TowerManager';
@@ -53,7 +53,7 @@ const CreditStream: React.FC<{ value: number }> = ({ value }) => {
     return <span>{display}</span>;
 };
 
-const HudTurretIcon: React.FC<{ type: TowerType, color: string, size?: number }> = ({ type, color, size = 38 }) => {
+export const HudTurretIcon: React.FC<{ type: TowerType, color: string, size?: number }> = ({ type, color, size = 38 }) => {
     const s = size; 
     switch(type) {
         case TowerType.PULSE_NODE: return (
@@ -101,13 +101,13 @@ const HudTurretIcon: React.FC<{ type: TowerType, color: string, size?: number }>
     }
 };
 
-// Widths are in viewport units. The map above keeps square tiles and is fitted by Engine.resize,
+// Widths are in cqw: hundredths of the bar's own width, which stays clear of the iPhone notch. The map above keeps square tiles and is fitted by Engine.resize,
 // which reserves HUD_SHARE of the screen height for this bar.
-const HUD_HEIGHT = `${HUD_SHARE * 100}vh`;
-const HUD_MARGIN = '2.5vw';
-const SIDE_WIDTH = '22.5vw';
-const CENTER_WIDTH = '42.5vw';
-const LOGISTICS_WIDTH = '10.5vw';
+const HUD_HEIGHT = `${HUD_SHARE * 100}%`;
+const HUD_MARGIN = '2.5cqw';
+const SIDE_WIDTH = '22.5cqw';
+const CENTER_WIDTH = '42.5cqw';
+const LOGISTICS_WIDTH = '10.5cqw';
 
 export const TacticalHUD: React.FC<{ onStartWave: () => void, waveManager?: WaveManager, towerManager?: TowerManager }> = ({ onStartWave, waveManager, towerManager }) => {
     const [credits, setCredits] = useState(StateManager.instance.credits);
@@ -116,8 +116,7 @@ export const TacticalHUD: React.FC<{ onStartWave: () => void, waveManager?: Wave
     const [gameState, setGameState] = useState(StateManager.instance.currentState);
     const [gameMode, setGameMode] = useState(StateManager.instance.gameMode);
     const [gameSpeed, setGameSpeed] = useState(StateManager.instance.gameSpeed);
-    const [selectedTower, setSelectedTower] = useState<Tower | null>(null);
-    const [killCount, setKillCount] = useState(0);
+    const [selectedType, setSelectedType] = useState<TowerType | null>(null);
     const [waveLabel, setWaveLabel] = useState('');
     const [progress, setProgress] = useState(0);
     const [prepCountdown, setPrepCountdown] = useState(0);
@@ -142,9 +141,7 @@ export const TacticalHUD: React.FC<{ onStartWave: () => void, waveManager?: Wave
                 setPrepCountdown(Math.ceil(waveManager.prepTimer));
                 setWaveLabel(`WAVE ${Math.max(1, waveManager.activeWave)}/${waveManager.plan.waves.length}`);
             }
-            const tower = towerManager?.selectedTower ?? null;
-            setSelectedTower(tower);
-            setKillCount(tower?.killCount ?? 0);
+            setSelectedType(towerManager?.selectedTower?.type ?? null);
             setIsAlert(s.nearKernelAlert && s.currentState === AppState.GAME_WAVE);
             setGameSpeed(s.gameSpeed);
         }, 100);
@@ -162,24 +159,15 @@ export const TacticalHUD: React.FC<{ onStartWave: () => void, waveManager?: Wave
 
     const [hoveredProtocol, setHoveredProtocol] = useState<TowerType | null>(null);
     const draggingType = towerManager?.getPendingTurretType();
-    const activeInfoType = hoveredProtocol !== null ? hoveredProtocol : (draggingType !== null && draggingType !== undefined ? draggingType : (selectedTower !== null ? selectedTower.type : null));
+    const activeInfoType = hoveredProtocol !== null ? hoveredProtocol : (draggingType !== null && draggingType !== undefined ? draggingType : selectedType);
     const activeInfo = activeInfoType !== null ? TOWER_CONFIGS[activeInfoType as TowerType] : null;
 
-    const getTargetModeLabel = (mode: TargetMode) => {
-        switch(mode) {
-            case TargetMode.CLOSEST: return "CLOSEST";
-            case TargetMode.FIRST: return "PROGRESS";
-            case TargetMode.WEAKEST: return "VULNERABLE";
-            case TargetMode.STRONGEST: return "RESILIENT";
-            default: return "NONE";
-        }
-    };
 
     return (
         <div className="ui-layer" style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }}>
             
             <div className="tactical-dashboard" style={{
-                position: 'absolute', bottom: 0, left: 0, right: 0, height: HUD_HEIGHT, 
+                position: 'absolute', bottom: 0, left: 0, right: 0, height: HUD_HEIGHT, containerType: 'inline-size',
                 display: 'flex', alignItems: 'stretch', backgroundColor: 'rgba(0,10,25,0.98)', borderTop: `0.15rem solid ${themeColor}`,
                 zIndex: 100, pointerEvents: 'auto', boxShadow: '0 -10px 40px rgba(0,0,0,0.8)'
             }}>
@@ -215,9 +203,8 @@ export const TacticalHUD: React.FC<{ onStartWave: () => void, waveManager?: Wave
                     </div>
 
                     {/* 2. PROTOCOL DECK / SELECTION */}
-                    <div className="module-box" style={{ width: CENTER_WIDTH, flexShrink: 0, border: `1px solid ${selectedTower ? 'var(--neon-cyan)' : themeColor + '33'}`, background: selectedTower ? 'rgba(0,255,255,0.1)' : 'rgba(255,255,255,0.02)', padding: '0.6rem', display: 'flex', flexDirection: 'column', borderRadius: '3px' }}>
+                    <div className="module-box" style={{ width: CENTER_WIDTH, flexShrink: 0, border: `1px solid ${themeColor}33`, background: 'rgba(255,255,255,0.02)', padding: '0.6rem', display: 'flex', flexDirection: 'column', borderRadius: '3px' }}>
                         <div style={{ fontSize: '0.65rem', color: themeColor, textAlign: 'center', marginBottom: '0.4rem', fontWeight: 900, letterSpacing: '2px' }}>PROTOCOL_DECK</div>
-                        {!selectedTower ? (
                             <div style={{ flex: 1, display: 'flex', gap: '1rem', overflow: 'hidden' }}>
                                 <div style={{ width: '10rem', flexShrink: 0, borderRight: '1px solid #222', paddingRight: '0.8rem', display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
                                     {activeInfo ? (
@@ -255,28 +242,6 @@ export const TacticalHUD: React.FC<{ onStartWave: () => void, waveManager?: Wave
                                     })}
                                 </div>
                             </div>
-                        ) : (
-                            <div style={{ flex: 1, display: 'flex', gap: '1.5rem', alignItems: 'center' }}>
-                                <div style={{ width: '4.5rem', height: '4.5rem', background: '#000', border: '1.5px solid var(--neon-cyan)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                                    <HudTurretIcon type={selectedTower.type} color={`#${selectedTower.config.color.toString(16).padStart(6, '0')}`} size={42} />
-                                </div>
-                                <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '0.2rem' }}>
-                                    <div style={{ fontSize: '1.1rem', fontWeight: 900, color: '#fff' }}>{selectedTower.config.name}_PROTOCOL</div>
-                                    <div style={{ display: 'flex', gap: '1.5rem' }}>
-                                        <div style={{ fontSize: '0.75rem', color: '#888' }}>PURGED: <span style={{ color: 'var(--neon-cyan)', fontWeight: 900 }}>{killCount}</span></div>
-                                        <div style={{ fontSize: '0.75rem', color: '#888' }}>DAMAGE: <span style={{ color: '#fff', fontWeight: 900 }}>{selectedTower.getEffectiveDamage()}{selectedTower.tier < 3 && selectedTower.config.damage > 0 && ` > ${selectedTower.getEffectiveDamage() * 2}`}</span></div>
-                                        <div style={{ fontSize: '0.75rem', color: '#888' }}>TIER: <span style={{ color: '#fff', fontWeight: 900 }}>0{selectedTower.tier}</span></div>
-                                        <div style={{ fontSize: '0.75rem', color: '#888' }}>TARGET: <span onClick={() => towerManager?.cycleSelectedTarget()} style={{ color: 'var(--neon-cyan)', fontWeight: 900, cursor: 'pointer', borderBottom: '1px dashed var(--neon-cyan)' }}>{getTargetModeLabel(selectedTower.targetMode)}</span></div>
-                                    </div>
-                                    <div style={{ display: 'flex', gap: '0.6rem', marginTop: '0.6rem' }}>
-                                        <button onClick={() => towerManager?.upgradeSelectedTower()} disabled={selectedTower.tier >= 3 || credits < selectedTower.getUpgradeCost()} style={{ flex: 1, height: '2.2rem', background: selectedTower.tier >= 3 ? '#222' : 'var(--neon-cyan)', color: '#000', border: 'none', fontSize: '0.8rem', fontWeight: 900, cursor: selectedTower.tier >= 3 ? 'not-allowed' : 'pointer' }}>
-                                            {selectedTower.tier >= 3 ? 'MAX_TIER' : `UPGRADE (${selectedTower.getUpgradeCost()}c)`}
-                                        </button>
-                                        <button onClick={() => { towerManager?.sellSelectedTower(); setSelectedTower(null); }} style={{ width: '5rem', height: '2.2rem', background: 'transparent', border: '1px solid #ff3300', color: '#ff3300', fontSize: '0.75rem', fontWeight: 900, cursor: 'pointer' }}>RECYCLE</button>
-                                    </div>
-                                </div>
-                            </div>
-                        )}
                     </div>
 
                     {/* 3. LOGISTICS HUB */}

@@ -3,12 +3,12 @@ import { GameCanvas } from './components/GameCanvas';
 import { GameOver } from './components/GameOver';
 import { BootSequence } from './intro/BootSequence';
 import { MainMenu } from './components/MainMenu';
-import { StudioSplash } from './intro/StudioSplash';
 import { MapDebug } from './components/MapDebug';
 import { SystemArchive } from './components/SystemArchive';
 import { SystemDiagnostics } from './components/SystemDiagnostics';
 import { StateManager, AppState } from './core/StateManager';
 import { AudioManager } from './systems/AudioManager';
+import { Engine } from './core/Engine';
 
 function App() {
   const [state, setState] = useState<AppState>(StateManager.instance.currentState);
@@ -42,11 +42,29 @@ function App() {
         if (import.meta.env.DEV && e.key === 'F9') StateManager.instance.transitionTo(AppState.MAP_DEBUG);
     };
 
+    // iPhone Safari counts the area behind its toolbars in 100vh, which pushed the HUD off the
+    // bottom of the screen. Use the height that is actually visible instead.
+    const setAppHeight = () => {
+        const h = window.visualViewport?.height ?? window.innerHeight;
+        document.documentElement.style.setProperty('--app-h', `${Math.round(h)}px`);
+    };
+
     const handleResize = () => {
+        setAppHeight();
         checkOrientation();
         updateScaling();
+        Engine.instance.resize();
     };
+    // Leaving the app mid-wave pauses the game, so nothing is lost while it is in the background.
+    const handleHidden = () => {
+        const s = StateManager.instance;
+        if (document.hidden && s.currentState === AppState.GAME_WAVE) s.isPaused = true;
+    };
+    document.addEventListener('visibilitychange', handleHidden);
     window.addEventListener('resize', handleResize);
+    window.addEventListener('orientationchange', handleResize);
+    window.visualViewport?.addEventListener('resize', handleResize);
+    setAppHeight();
     window.addEventListener('keydown', handleKeys);
     
     checkOrientation();
@@ -55,7 +73,10 @@ function App() {
     return () => {
         unbind();
         unbindScale();
+        document.removeEventListener('visibilitychange', handleHidden);
         window.removeEventListener('resize', handleResize);
+        window.removeEventListener('orientationchange', handleResize);
+        window.visualViewport?.removeEventListener('resize', handleResize);
         window.removeEventListener('keydown', handleKeys);
     };
   }, []);
@@ -76,7 +97,7 @@ function App() {
 
   return (
     <div className="game-wrapper" style={{ 
-        backgroundColor: '#000', width: '100vw', height: '100vh', display: 'flex', justifyContent: 'center', alignItems: 'center',
+        backgroundColor: '#000', width: '100vw', height: 'var(--app-h, 100vh)', display: 'flex', justifyContent: 'center', alignItems: 'center',
         margin: 0, padding: 0, overflow: 'hidden'
     }}>
       <div className="orientation-barrier" style={{ 
@@ -98,7 +119,9 @@ function App() {
       </div>
 
       <div className="game-container" style={{ 
-          width: '100%', height: '100%', position: 'relative',
+          width: '100%', height: '100%', position: 'relative', boxSizing: 'border-box',
+          // Keep clear of the notch and the home bar.
+          paddingLeft: 'env(safe-area-inset-left)', paddingRight: 'env(safe-area-inset-right)', paddingBottom: 'env(safe-area-inset-bottom)',
           opacity: showBarrier ? 0 : 1,
           transition: 'opacity 0.3s ease'
       }}>
@@ -113,7 +136,6 @@ function App() {
         <div className="crt-vignette"></div>
         {state === AppState.MAP_DEBUG && <MapDebug />}
         {state === AppState.TERMINAL_BOOT && <BootSequence />}
-        {state === AppState.STUDIO_SPLASH && <StudioSplash />}
         {state === AppState.MAIN_MENU && <MainMenu />}
         {state === AppState.ARCHIVE && <SystemArchive />}
         {state === AppState.DIAGNOSTICS && <SystemDiagnostics />}

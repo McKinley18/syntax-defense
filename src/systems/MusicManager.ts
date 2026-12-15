@@ -48,7 +48,8 @@ const BOSS = parse(BOSS_SONG);
 
 /**
  * MUSIC MANAGER
- * Plays tracker-style songs as dark techno (kick, clap, hats, acid bass, plucks, crushed lead),
+ * Plays tracker-style songs as upbeat techno (kick, clap, hats, acid bass, offbeat stabs, plucks,
+ * crushed lead),
  * and changes with the game:
  * sparse while building, full in battle, its own theme for bosses, and a heartbeat when
  * the Kernel is close to failing.
@@ -254,11 +255,16 @@ export class MusicManager {
             this.acid(t, midiToHz(36 + song.roots[bar] + interval), stepTime * 0.9, 300 + sweep * 2200, 0.32 * accent);
         }
 
-        // Arpeggio: short filtered saw plucks bouncing through the echo
+        // Arpeggio: short filtered saw plucks bouncing through the echo, an octave up for sparkle
         if (song.arp > 0 && pos % song.arp === 0) {
             const order = [0, 1, 2, 3, 2, 1];
             const tone = tones[order[Math.floor(this.step / song.arp) % order.length]];
-            this.pluck(t, midiToHz(60 + tone), stepTime * song.arp * 0.8, full ? 0.07 : 0.09, 0.45, 2600);
+            this.pluck(t, midiToHz(72 + tone), stepTime * song.arp * 0.8, full ? 0.05 : 0.07, 0.45, 3200);
+        }
+
+        // Offbeat chord stabs: the lift of house and techno, on the "and" of every beat
+        if (full && pos % 4 === 2) {
+            for (let i = 0; i < 3; i++) this.pluck(t, midiToHz(60 + tones[i]), stepTime * 1.2, 0.03, 0.25, 2400);
         }
 
         // Lead: bit-crushed detuned saws; rests on every other pass while building

@@ -1,5 +1,5 @@
 # [00] SYSTEM_MANIFEST: TOTAL_PROJECT_RECOVERY
-**VERSION:** 1.8.0 (Square Grid, Squads, Techno Soundtrack, Short Intro)
+**VERSION:** 1.9.0 (Installable App, Turret Panel, Upbeat Soundtrack)
 **UPDATED:** 2026-12-14
 **STATUS:** STABLE
 **ENGINE:** PIXI.js v8.x + React v19.x
@@ -8,6 +8,19 @@
 Syntax Defense is a high-fidelity, landscape-optimized tactical simulation built on a React/PIXI hybrid stack. This manifest serves as the absolute "Penny-Perfect" restoration script for the system.
 
 ## II. RECENT DEPLOYMENTS
+### V1.9.0
+- **Installable app:** Web app manifest with PNG icons (`public/icon-*.png`, `apple-touch-icon.png`), iPhone home-screen tags in `index.html`, and an offline service worker (`public/sw.js`: pages network first, `/assets/` cache first). The menu's INSTALL APP button opens the browser's install dialog, or shows Share > Add to Home Screen steps on iPhone. It hides once installed. Code: `core/Install.ts`, `components/InstallButton.tsx`.
+- **Turret panel:** Tapping a turret opens `components/TowerPanel.tsx` beside it: tier, damage now and after upgrade, range, kills, effect, target mode, UPGRADE and RECYCLE. The HUD's centre always shows the weapon deck.
+- **Upbeat soundtrack:** Five new level tracks and a new menu track in major keys, 124 to 140 BPM, with offbeat chord stabs and brighter arpeggios. Same techno engine. The boss track stays dark, now 150 BPM.
+- **Grid:** The whole screen's grid is lit the same as the map; a brighter frame marks the playable edge. Lines never draw thinner than about one screen pixel.
+- **Polish:** Pause when the app is hidden mid-wave, crash screen with REBOOT instead of a blank page, no text selection, callouts or pull-to-refresh on phones, React in its own cached file, `STUDIO_SPLASH` state removed.
+
+### V1.8.1
+- **iPhone fit:** The game uses the visible screen height (`--app-h`, set from `visualViewport`) instead of `100vh`, which on iPhone Safari includes the area behind the toolbars and pushed the HUD off the bottom. It also keeps clear of the notch and home bar. HUD widths are relative to the bar itself (`cqw`).
+- **Branding:** The game is a NextGen Safety LLC product (`core/Brand.ts`). The Monolith studio splash is gone.
+- **Intro:** Restored to about 30 s, ending with the kernel failure, then straight into the menu. Tap still skips it.
+- **Menu:** The background is darker and lit by the title, a failing neon tube: the grid and a cyan glow brighten and dim with its flicker.
+
 ### V1.8.0
 - **Square grid:** The map keeps square tiles on every screen shape and is scaled evenly to fit. The spare space shows more of the grid, dimmer and not playable. See DOC_03.
 - **Techno soundtrack:** The same melodies, now played as dark techno. See DOC_05.
@@ -37,7 +50,7 @@ Syntax Defense is a high-fidelity, landscape-optimized tactical simulation built
 
 ## III. COMPONENT HIERARCHY
 1. **BootSequence:** Unified Terminal Stream (Act 1-3).
-2. **StudioSplash:** Brand transformation + Journey persistence.
+2. **Main Menu:** The boot ends straight in the menu (the studio splash was removed in 1.8.1). Publisher: NextGen Safety LLC, set in `core/Brand.ts`.
 3. **MainMenu:** 2D Compact Hub with Integrated Audio Resumption.
 4. **GameCanvas:** Core Tactical Theater.
    - **MapManager:** High-Contrast 40x14 Grid.

@@ -1,17 +1,20 @@
 {
-  "short_name": "Syndef",
+  "id": "/",
+  "short_name": "Syntax Defense",
   "name": "Syntax Defense",
+  "description": "Retro horror tower defense: hold the Kernel against waves of viruses.",
   "icons": [
-    {
-      "src": "favicon.svg",
-      "type": "image/svg+xml",
-      "sizes": "512x512",
-      "purpose": "any maskable"
-    }
+    { "src": "/icon-192.png", "type": "image/png", "sizes": "192x192", "purpose": "any" },
+    { "src": "/icon-512.png", "type": "image/png", "sizes": "512x512", "purpose": "any" },
+    { "src": "/icon-maskable-512.png", "type": "image/png", "sizes": "512x512", "purpose": "maskable" },
+    { "src": "/favicon.svg", "type": "image/svg+xml", "sizes": "any", "purpose": "any" }
   ],
-  "start_url": ".",
-  "display": "standalone",
-  "theme_color": "#00ffff",
+  "start_url": "/",
+  "scope": "/",
+  "display": "fullscreen",
+  "display_override": ["fullscreen", "standalone"],
+  "orientation": "landscape",
+  "theme_color": "#000000",
   "background_color": "#000000",
-  "orientation": "landscape"
+  "categories": ["games"]
 }

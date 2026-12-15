@@ -6,7 +6,6 @@ export type { GameMode } from './Level';
 export enum AppState {
     ORIENTATION_LOCK,
     TERMINAL_BOOT,
-    STUDIO_SPLASH,
     MAIN_MENU,
     GAME_PREP,
     WAVE_PREP,

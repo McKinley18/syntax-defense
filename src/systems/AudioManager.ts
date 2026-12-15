@@ -153,37 +153,6 @@ export class AudioManager {
         this.tone(523, 523, 0.3, 0.1, 'square', 0.004, 0.18);
     }
 
-    /** Studio logo: a dark synth chord that swells open, then a bell on PRESENTS. */
-    public playSplash() {
-        if (!this.ctx || !this.masterGain) return;
-        const level = 0.05 * StateManager.instance.prefs.sfxVolume;
-        if (level <= 0) return;
-        const t = this.ctx.currentTime;
-        const filter = this.ctx.createBiquadFilter();
-        filter.type = 'lowpass';
-        filter.frequency.setValueAtTime(300, t);
-        filter.frequency.exponentialRampToValueAtTime(2200, t + 1.2);
-        filter.frequency.exponentialRampToValueAtTime(500, t + 2.8);
-        const env = this.ctx.createGain();
-        env.gain.setValueAtTime(0.0001, t);
-        env.gain.exponentialRampToValueAtTime(level, t + 0.6);
-        env.gain.setValueAtTime(level, t + 1.6);
-        env.gain.exponentialRampToValueAtTime(0.0001, t + 3);
-        filter.connect(env).connect(this.masterGain);
-        for (const f of [110, 164.8, 220, 261.6]) {           // A minor
-            for (const detune of [-7, 7]) {
-                const osc = this.ctx.createOscillator();
-                osc.type = 'sawtooth';
-                osc.frequency.value = f;
-                osc.detune.value = detune;
-                osc.connect(filter);
-                osc.start(t);
-                osc.stop(t + 3.05);
-            }
-        }
-        this.tone(1760, 1760, 1.3, 0.07, 'triangle', 0.004, 1.1);
-        this.tone(2637, 2637, 0.9, 0.03, 'sine', 0.004, 1.1);
-    }
 
     /** Pitch slide with an optional noise layer: the two ingredients of most arcade sounds. */
     private zap(from: number, to: number, seconds: number, volume: number, type: OscillatorType, noise = 0) {

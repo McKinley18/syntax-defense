@@ -16,8 +16,13 @@ html {
 html, body, #root, .game-container, .game-wrapper {
   margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; display: block; background-color: #000;
 }
+html, body, #root { height: var(--app-h, 100%); }
+.game-wrapper { height: var(--app-h, 100%); }
 
-body { font-family: var(--terminal-font); -webkit-font-smoothing: antialiased; touch-action: none; color: #fff; }
+body { font-family: var(--terminal-font); -webkit-font-smoothing: antialiased; touch-action: none; color: #fff;
+  /* Feel like an app on phones: no text selection, callouts, tap flashes or pull-to-refresh. */
+  -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent;
+  overscroll-behavior: none; }
 
 .tactical-dashboard {
   position: absolute; bottom: 0; left: 0; width: 100%; height: var(--dashboard-height);
@@ -178,7 +183,7 @@ body { font-family: var(--terminal-font); -webkit-font-smoothing: antialiased; t
   animation: haunt-pulse 2s ease-in-out infinite;
 }
 .haunt-arrival {
-  position: absolute; top: 0; left: 0; right: 0; height: 77.8vh;
+  position: absolute; top: 0; left: 0; right: 0; height: 77.8%;
   display: flex; flex-direction: column; align-items: center; justify-content: center;
   background: rgba(10, 0, 0, 0.88);
   animation: haunt-arrive 3.8s ease-out forwards;
@@ -189,3 +194,49 @@ body { font-family: var(--terminal-font); -webkit-font-smoothing: antialiased; t
 @media (prefers-reduced-motion: reduce) {
   .haunt-cursor, .haunt-danger { animation: none; }
 }
+
+/* --- Tower panel: the upgrade box beside a selected turret --- */
+.tower-panel {
+  position: absolute; z-index: 200; box-sizing: border-box; padding: 0.7em;
+  background: rgba(0, 12, 24, 0.94); border: 1px solid var(--neon-cyan); border-radius: 4px;
+  box-shadow: 0 0 18px rgba(0, 255, 255, 0.25), 0 8px 24px rgba(0, 0, 0, 0.8);
+  font-family: var(--terminal-font); color: #fff; pointer-events: auto; touch-action: manipulation;
+  font-size: max(1rem, 12px); /* stays readable on small phones, where 1rem is tiny */
+  animation: tower-panel-in 0.14s ease-out;
+}
+@keyframes tower-panel-in { from { opacity: 0; transform: scale(0.94); } to { opacity: 1; transform: none; } }
+.tower-panel-head { display: flex; align-items: center; gap: 0.6em; padding-bottom: 0.5em; border-bottom: 1px solid; margin-bottom: 0.5em; }
+.tower-panel-name { font-size: 0.85em; font-weight: 900; letter-spacing: 1px; line-height: 1.15; }
+.tower-panel-pips { display: flex; align-items: center; gap: 0.25em; margin-top: 0.25em; }
+.tower-panel-pips span { width: 0.55em; height: 0.55em; border: 1px solid; display: inline-block; }
+.tower-panel-pips em { font-style: normal; font-size: 0.6em; color: #8aa; margin-left: 0.3em; letter-spacing: 1px; }
+.tower-panel-close { background: none; border: none; color: #8aa; font-size: 1.3em; line-height: 1; cursor: pointer; padding: 0 0.2em; min-width: 1.8em; min-height: 1.8em; }
+.tower-panel-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.4em; }
+.tower-panel-stats div { display: flex; flex-direction: column; }
+.tower-panel-stats label { font-size: 0.55em; color: #7a8a99; letter-spacing: 1px; }
+.tower-panel-stats b { font-size: 0.85em; }
+.tower-panel-stats i { font-style: normal; color: var(--neon-green); font-size: 0.7em; }
+.tower-panel-effect { font-size: 0.6em; color: #9ab; line-height: 1.3; margin: 0.45em 0; }
+.tower-panel button { font-family: inherit; cursor: pointer; }
+.tower-panel-target { width: 100%; min-height: 2em; background: transparent; border: 1px dashed var(--neon-cyan); color: #9cc; font-size: 0.65em; letter-spacing: 1px; }
+.tower-panel-target b { color: var(--neon-cyan); }
+.tower-panel-actions { display: flex; gap: 0.4em; margin-top: 0.4em; }
+.tower-panel-upgrade, .tower-panel-sell { flex: 1; min-height: 2.4em; font-size: 0.65em; font-weight: 900; letter-spacing: 1px; border-radius: 2px; }
+.tower-panel-upgrade { background: var(--neon-cyan); color: #000; border: none; }
+.tower-panel-upgrade:disabled { background: #1a2a2e; color: #567; cursor: not-allowed; }
+.tower-panel-sell { background: transparent; color: var(--neon-red); border: 1px solid var(--neon-red); }
+
+/* --- Install app button and help --- */
+.install-button {
+  position: absolute; right: 2.5rem; bottom: 3.2rem; z-index: 150; pointer-events: auto;
+  background: rgba(0, 255, 255, 0.06); border: 1px solid var(--neon-cyan); color: var(--neon-cyan);
+  font-family: var(--terminal-font); font-weight: 900; font-size: 0.7rem; letter-spacing: 2px;
+  padding: 0.55rem 1rem; cursor: pointer; min-height: 2.2rem;
+}
+.install-help { position: absolute; inset: 0; z-index: 5000; background: rgba(0, 0, 0, 0.75); display: flex; align-items: center; justify-content: center; }
+.install-card { width: min(30rem, 86vw); background: #050b12; border: 1px solid var(--neon-cyan); padding: 1.4rem 1.6rem; color: #dde; font-family: var(--terminal-font); box-shadow: 0 0 30px rgba(0, 255, 255, 0.2); }
+.install-title { color: var(--neon-cyan); font-weight: 900; letter-spacing: 3px; margin-bottom: 0.8rem; }
+.install-card ol { margin: 0 0 0.8rem 1.2rem; padding: 0; line-height: 1.7; font-size: 0.85rem; }
+.install-card p { font-size: 0.75rem; color: #8aa; margin: 0 0 1rem; }
+.install-card button { width: 100%; min-height: 2.4rem; background: var(--neon-cyan); color: #000; border: none; font-family: inherit; font-weight: 900; letter-spacing: 2px; cursor: pointer; }
+.install-glyph { display: inline-block; border: 1px solid #567; padding: 0 0.3rem; margin: 0 0.15rem; }

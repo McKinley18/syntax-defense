@@ -10,7 +10,7 @@ This document is the definitive master record of the "Syntax Defense" tactical s
 - **Grid Resolution:** 40 Columns x 14 Rows logical; 40px native tile size.
 - **Playable Zone:** Logical Rows 1-12 (User Rows 2-13). 
 - **Forbidden Buffers:** Row 0 and Row 13 are strictly prohibited for tactical deployment or pathing.
-- **Scaling Law:** Root font size is 16px times the average of width/1600 and height/720. The map is never stretched: Square tiles on every screen. The 40 x 14 map (1600 x 560 stage units) is scaled the same on X and Y to fit the space above the HUD bar (bottom 22% of the screen) and centred. Spare space is filled with a dimmer, unplayable continuation of the grid, so any screen shape shows whole squares.
+- **Scaling Law:** Root font size is 16px times the average of width/1600 and height/720. The map is never stretched: Square tiles on every screen. The 40 x 14 map (1600 x 560 stage units) is scaled the same on X and Y to fit the space above the HUD bar (bottom 22% of the screen) and centred. Spare space is filled with the same lit grid (towers cannot go there; a brighter frame marks the map edge), so any screen shape shows whole squares.
 - **HUD Geometry:** 4 tiles high (160px); anchored below Row 0. Symmetrical 1-tile outer gutters.
 
 ---

@@ -1,6 +1,6 @@
 # [01] BOOT_PROTOCOL: UNIFIED_TERMINAL_STREAM
 
-First run only, about 14 seconds from the start button to the menu: CRT ignition about 1.3 s, terminal about 10 s, studio splash about 3 s. Tapping anywhere during the boot or the splash skips straight to the main menu. Either way, `skipCinematics` is saved so the intro does not replay. Turn it back on in System Diagnostics.
+First run only, about 30 seconds from the start button to the menu: CRT ignition about 1.3 s, then the terminal, then a glitch straight into the menu (no studio splash). Tapping anywhere skips straight to the main menu. Either way, `skipCinematics` is saved so the intro does not replay. Turn it back on in System Diagnostics.
 
 ## I. ANALOG CRT_IGNITION
 - **Optics:** Chromatic aberration fringes (Cyan/Red) + High-frequency stabilization flicker.
@@ -14,9 +14,9 @@ First run only, about 14 seconds from the start button to the menu: CRT ignition
 - **Orientation:** Portrait is covered by the app-wide rotate screen, so the terminal has no orientation loop.
 
 ## III. TACTICAL_BREACH
-- **Script:** BIOS line, `auth` command, welcome, `scan` command, quick progress bar, malicious data, containment `[FAILED]`, kernel overload.
+- **Script:** Publisher line (`core/Brand.ts`), core start, BIOS checks, `auth` with biometric scan, welcome, `mount` with progress bar, `scan`, malicious data, containment prompt answered `Y`, `[FAILED]`, errors, manual defense required. A 9-row window.
 - **Red_Mode:** Overload activates global red-shift (all visible rows flip to `#ff3300`), with a glitch and an alarm.
-- **Exit:** Moves to the studio splash 1.1 s after the last line. No button.
+- **Exit:** 1.2 s after the last line the screen glitches and drops into the main menu. No button.
 
 ## IV. AUDIO_SIGNATURES
 Every intro sound fades in and out over a few milliseconds, so none of them click or pop.
@@ -24,4 +24,3 @@ Every intro sound fades in and out over a few milliseconds, so none of them clic
 - **playTerminalCommand:** Enter key: a heavier click and thock.
 - **playDataChatter:** Quiet chip blips for computer output, limited to about 20 a second.
 - **playGlitch / playErrorAlarm:** Crackle over a low buzz; a two-note alarm on `[FAILED]`.
-- **playSplash:** Dark A-minor synth chord that swells open, with a bell on PRESENTS.

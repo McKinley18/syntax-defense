@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import TerminalText from './TerminalText';
 import { StateManager, AppState } from '../core/StateManager';
 import { AudioManager } from '../systems/AudioManager';
+import { PUBLISHER } from '../core/Brand';
 
 interface TerminalLine {
     id: string;
@@ -41,7 +42,7 @@ export const BootSequence: React.FC = () => {
     const rowsRef = useRef<TerminalRow[]>([]);
     const finished = useRef(false);
     
-    const MAX_ROWS = 6;
+    const MAX_ROWS = 9;
     const lineCompletionResolvers = useRef<Record<string, () => void>>({});
 
     // 1. KINETIC CRT IGNITION: Splits and reveals UI, then the script runs by itself.
@@ -105,29 +106,43 @@ export const BootSequence: React.FC = () => {
     };
 
     /** Leave the boot scene once, whether the script ended or the player skipped it. */
-    const finish = (skipAll: boolean) => {
+    const finish = () => {
         if (finished.current) return;
         finished.current = true;
-        if (skipAll) {
-            StateManager.instance.setPrefs({ skipCinematics: true });
-            StateManager.instance.transitionTo(AppState.MAIN_MENU);
-        } else {
-            StateManager.instance.transitionTo(AppState.STUDIO_SPLASH);
-        }
+        StateManager.instance.setPrefs({ skipCinematics: true });
+        StateManager.instance.transitionTo(AppState.MAIN_MENU);
     };
 
-    // About 10 seconds from first line to the logo.
+    // About 25 seconds from first line to the menu.
     const runScript = async () => {
+        const OK = "#00ff66", RED = "#ff3300", USER = "#fff";
         const script: Omit<TerminalLine, 'id'>[] = [
-            { text: "MONOLITH BIOS v4.0.22 ... MEM OK ... IO OK", color: "rgba(255,255,255,0.6)", speed: 8 },
-            { text: "auth --identity=ARCHITECT", color: "#fff", speed: 35, delay: 250, isUser: true, isCommand: true },
-            { text: "WELCOME BACK, ARCHITECT.", color: "#00ff66", speed: 18, delay: 200 },
-            { text: "sys --scan-integrity --deep", color: "#fff", speed: 35, delay: 300, isUser: true, isCommand: true },
-            { text: "PROGRESS_LOADER", color: "#00ff66" },
-            { text: ">> MALICIOUS_DATA_DETECTED: [STORM_LEVEL_7]", color: "#00ff66", speed: 15, delay: 150 },
-            { text: "INITIATING_CONTAINMENT... ", color: "#00ff66", speed: 15, delay: 250 },
-            { text: "[FAILED]", color: "#ff3300", isAppend: true, delay: 700 },
-            { text: "CRITICAL_ERROR: KERNEL_OVERLOAD. MANUAL_DEFENSE_REQUIRED.", color: "#ff3300", speed: 15, delay: 300 },
+            { text: `${PUBLISHER} // SYNTAX_KERNEL_BOOT v1.8`, color: "rgba(255,255,255,0.6)", speed: 12 },
+            { text: "INITIALIZING_SYSTEM_CORE...", color: USER, speed: 18, delay: 300 },
+            { text: "ESTABLISHING_NEURAL_LINK... [OK]", color: OK, speed: 15, delay: 500 },
+            { text: "CPU: SYNTAX-CORE @ 4.2GHz ... OK", color: OK, speed: 5, delay: 150 },
+            { text: "MEM: 64GB VIRTUAL_STACK ... OK", color: OK, speed: 5 },
+            { text: "MOUNTING NVMe_SECTOR_0 (ROOT) ... DONE", color: OK, speed: 5 },
+            { text: "SYSTEM_INTEGRITY: 100% NOMINAL", color: OK, speed: 5 },
+            { text: "READY_FOR_OPERATOR_COMMANDS", color: OK, speed: 18, delay: 400 },
+            { text: "auth --request-access --identity=ARCHITECT", color: USER, speed: 38, delay: 400, isUser: true, isCommand: true },
+            { text: "ACCESS_REQUEST_RECEIVED... SCANNING_BIOMETRICS...", color: OK, speed: 12, delay: 250 },
+            { text: " AUTHORIZED.", color: OK, speed: 15, delay: 900, isAppend: true },
+            { text: "WELCOME BACK, ARCHITECT.", color: OK, speed: 22, delay: 250 },
+            { text: "sys --mount-tactical-logic --force", color: USER, speed: 38, delay: 500, isUser: true, isCommand: true },
+            { text: "PROGRESS_LOADER", color: OK, delay: 200 },
+            { text: "NEURAL_LINK_ESTABLISHED: 100%", color: OK, speed: 12 },
+            { text: "sys --scan-integrity --deep", color: USER, speed: 38, delay: 400, isUser: true, isCommand: true },
+            { text: "SCANNING_SECTORS [0x1-0x3] ... ", color: OK, speed: 10, delay: 200 },
+            { text: "OK", color: OK, isAppend: true, delay: 900 },
+            { text: ">> MALICIOUS_DATA_DETECTED: [STORM_LEVEL_7]", color: OK, speed: 18, delay: 300 },
+            { text: "Proceed with automated containment? ", color: OK, speed: 18, delay: 200 },
+            { text: "Y", color: USER, speed: 40, delay: 600, isUser: true, isAppend: true },
+            { text: "INITIATING_AUTOMATED_CONTAINMENT... ", color: OK, speed: 15, delay: 250 },
+            { text: "[FAILED]", color: RED, isAppend: true, delay: 1400 },
+            { text: "ERROR_0x88... UNABLE_TO_CONTAIN... OVERLOAD...", color: RED, speed: 10, delay: 200 },
+            { text: "CRITICAL_ERROR: KERNEL_OVERLOAD_DETECTED", color: RED, speed: 18, delay: 250 },
+            { text: "RELINQUISHING_CONTROL... MANUAL_DEFENSE_REQUIRED.", color: RED, speed: 18, delay: 300 },
         ];
         const audio = AudioManager.getInstance();
         for (const p of script) {
@@ -137,11 +152,11 @@ export const BootSequence: React.FC = () => {
 
             if (p.text === "PROGRESS_LOADER") {
                 setShowRecovery(true);
-                for (let prg = 0; prg <= 100; prg += 4) {
+                for (let prg = 0; prg <= 100; prg += 2) {
                     if (finished.current) return;
                     setInternalProgress(prg);
-                    if (prg % 12 === 0) audio.playDataChatter();
-                    await new Promise(r => setTimeout(r, 30));
+                    if (prg % 8 === 0) audio.playDataChatter();
+                    await new Promise(r => setTimeout(r, 25));
                 }
                 setShowRecovery(false);
                 continue;
@@ -156,14 +171,19 @@ export const BootSequence: React.FC = () => {
 
             await addLineAndWait(p);
         }
-        await new Promise(r => setTimeout(r, 1100));
-        finish(false);
+        // Hold on the failure, then the screen tears and drops into the menu.
+        await new Promise(r => setTimeout(r, 1200));
+        if (finished.current) return;
+        setIsGlitching(true);
+        audio.playGlitch();
+        await new Promise(r => setTimeout(r, 450));
+        finish();
     };
 
     const themeColor = isRedMode ? '#ff3300' : '#00ff66';
 
     return (
-        <div onPointerDown={() => finish(true)} style={{ backgroundColor: '#000', width: '100%', height: '100%', position: 'relative', overflow: 'hidden', cursor: 'pointer' }}>
+        <div onPointerDown={finish} style={{ backgroundColor: '#000', width: '100%', height: '100%', position: 'relative', overflow: 'hidden', cursor: 'pointer' }}>
             {terminalReady && (
                 <div style={{ position: 'absolute', bottom: '1rem', right: '1.5rem', fontFamily: "'Courier New', monospace", fontSize: '0.7rem', color: '#ffffff66', letterSpacing: '2px', zIndex: 5 }}>
                     TAP TO SKIP
@@ -242,7 +262,7 @@ export const BootSequence: React.FC = () => {
                                 position: 'absolute', left: '50%', top: '50%',
                                 width: isExpanding ? '100%' : '10px', height: '2px',
                                 backgroundColor: '#fff', boxShadow: '0 0 15px #fff, 0 0 40px #00ffff',
-                                transform: `translate(-50%, -50%) translateY(${isSplitting ? '-50vh' : '0'})`,
+                                transform: `translate(-50%, -50%) translateY(${isSplitting ? 'calc(var(--app-h, 100vh) * -0.5)' : '0'})`,
                                 transition: 'width 0.3s ease-out, transform 0.4s cubic-bezier(0.4, 0, 0.2, 1)'
                             }} />
                             {/* Bottom Kinetic Line */}
@@ -250,7 +270,7 @@ export const BootSequence: React.FC = () => {
                                 position: 'absolute', left: '50%', top: '50%',
                                 width: isExpanding ? '100%' : '10px', height: '2px',
                                 backgroundColor: '#fff', boxShadow: '0 0 15px #fff, 0 0 40px #ff3300',
-                                transform: `translate(-50%, -50%) translateY(${isSplitting ? '50vh' : '0'})`,
+                                transform: `translate(-50%, -50%) translateY(${isSplitting ? 'calc(var(--app-h, 100vh) * 0.5)' : '0'})`,
                                 transition: 'width 0.3s ease-out, transform 0.4s cubic-bezier(0.4, 0, 0.2, 1)'
                             }} />
                         </>

@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { TowerPanel } from './TowerPanel';
 import { Engine, MAP_WIDTH, MAP_HEIGHT } from '../core/Engine';
 import { MapManager } from '../systems/MapManager';
 import { TowerManager } from '../systems/TowerManager';
@@ -90,6 +91,7 @@ export const GameCanvas = () => {
                 // Grid around the map, redrawn whenever the screen changes shape.
                 const fitBackdrop = () => {
                     const v = engine.view;
+                    mapManager.setScreenScale(v.scale);
                     mapManager.drawBackdrop(-v.x / v.scale, -v.y / v.scale, (v.width - v.x) / v.scale, (v.height - v.y) / v.scale);
                 };
                 const stopFit = engine.onResize(fitBackdrop);
@@ -179,6 +181,7 @@ export const GameCanvas = () => {
             {isReady && (
                 <>
                     <TacticalHUD onStartWave={startWave} waveManager={systemsRef.current?.waveManager} towerManager={systemsRef.current?.towerManager} />
+                    {systemsRef.current && <TowerPanel towerManager={systemsRef.current.towerManager} />}
                     {systemsRef.current && <HauntLayer waveManager={systemsRef.current.waveManager} />}
                     {systemsRef.current && <TutorialOverlay towerManager={systemsRef.current.towerManager} />}
                     {systemsRef.current && <WaveIntelOverlay waveManager={systemsRef.current.waveManager} />}

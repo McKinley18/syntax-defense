@@ -3,7 +3,7 @@
 ## I. SEAMLESS_SKIP_PROTOCOL
 - **Logic:** System checks `skipCinematics` in `localStorage:syndef_prefs`.
 - **Behavior:**
-  - **First Run:** CRT ignition -> Terminal Boot -> Studio Splash, about 14 s; tap to skip.
+  - **First Run:** CRT ignition -> Terminal Boot -> Main Menu, about 30 s; tap to skip.
   - **Subsequent:** Straight to `AppState.MAIN_MENU` after the link button.
 - **Interaction Gate:** Shown to everyone, because browsers only allow audio after a click.
 
@@ -23,6 +23,13 @@
 
 ## IV. MUSIC
 - **Songs:** Written as note patterns in `systems/Songs.ts`: five level tracks, a menu theme and a boss theme. There are no audio files.
-- **Sound:** Dark techno, all synthesised: four-on-the-floor sine kick that pumps (ducks) the synths, claps, closed and open hats, resonant acid bass with an 8-bar filter sweep, filtered saw plucks through an echo, and a bit-crushed lead of two detuned saws. Some songs add a low drone. Tempos 100 (menu) to 145 (boss).
+- **Sound:** Upbeat techno, all synthesised: four-on-the-floor sine kick that pumps (ducks) the synths, claps, closed and open hats, offbeat chord stabs, resonant acid bass with an 8-bar filter sweep, bright saw arpeggios through an echo, and a bit-crushed lead of two detuned saws. Level songs are in major keys, 124 to 140 BPM; the menu is 112 BPM; the boss song stays dark at 150 BPM.
 - **Reacts to the game:** thin while building, full in battle, its own theme from the moment a boss arrives, muffled while paused, a heartbeat at 30% integrity or less, and silence on the crash screen.
 - **Rotation:** A level track changes after four passes. Tracks can be turned off or previewed in System Diagnostics.
+
+
+## INSTALLING AS AN APP
+- **iPhone / iPad:** open the site in Safari, tap Share, then Add to Home Screen. It opens full screen.
+- **Android / Chrome / Edge:** tap INSTALL APP on the main menu, or use the browser menu's Install app.
+- Once installed it loads from the device and works offline. Updates arrive the next time it opens with a connection.
+- App Store and Google Play listings would need a native wrapper (for example Capacitor) and developer accounts. Not set up.
