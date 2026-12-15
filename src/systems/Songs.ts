@@ -14,6 +14,7 @@ export interface Song {
     drums: string[];         // cycled, one per bar
     duty: number;            // lead brightness: 0.5 dark, 0.25 bright, 0.125 harsh
     drone?: boolean;         // low rumble under the whole song
+    heavy?: boolean;         // extra-heavy bass: louder rolling sub and a detuned reese under each bar
 }
 
 export const SONGS: Song[] = [
@@ -34,7 +35,7 @@ export const SONGS: Song[] = [
         drums: ["khohKhohkhohKhoh", "khohKhohkhohKsKs"]
     },
     {   // Full speed through the firewall
-        name: "NEON_BREACH", bpm: 140, duty: 0.25, arp: 1,
+        name: "NEON_BREACH", heavy: true, bpm: 140, duty: 0.25, arp: 1,
         chords: ["A", "E", "F#m", "D", "A", "E", "D", "E"],
         lead: [
             "A5 . C#6 . E6 . C#6 . A5 . E5 . A5 . C#6 .",
@@ -66,7 +67,7 @@ export const SONGS: Song[] = [
         drums: ["k.ohk.ohk.ohk.oh", "k.ohK.ohk.ohK.oh"]
     },
     {   // Signal found: arpeggios climbing out of the noise
-        name: "VOID_SIGNAL", bpm: 126, duty: 0.25, arp: 2,
+        name: "VOID_SIGNAL", heavy: true, bpm: 126, duty: 0.25, arp: 2,
         chords: ["G", "D", "Em", "C", "G", "D", "C", "D"],
         lead: [
             "B5 . D6 . G6 . D6 . B5 . G5 . B5 . D6 .",
@@ -82,7 +83,7 @@ export const SONGS: Song[] = [
         drums: ["khohKhohkhohKhoh", "khohKhohkhohKhss"]
     },
     {   // Night drive, windows down
-        name: "GRID_RUNNER", bpm: 132, duty: 0.25, arp: 1,
+        name: "GRID_RUNNER", heavy: true, bpm: 132, duty: 0.25, arp: 1,
         chords: ["D", "A", "Bm", "G", "D", "A", "G", "A"],
         lead: [
             "F#5 . A5 . D6 - . F#5 . A5 . D6 - . E6 .",
@@ -118,7 +119,7 @@ export const MENU_SONG: Song = {
 };
 
 export const BOSS_SONG: Song = {
-    name: "BOSS_PROCESS", bpm: 150, duty: 0.25, arp: 1, drone: true,
+    name: "BOSS_PROCESS", heavy: true, bpm: 150, duty: 0.25, arp: 1, drone: true,
     chords: ["Em", "Em", "F", "Bb", "Em", "Em", "C", "B"],
     lead: [
         "E5 - . E5 . D#5 . E5 - . A#4 - - . . .",

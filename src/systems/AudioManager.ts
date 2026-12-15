@@ -222,10 +222,55 @@ export class AudioManager {
     }
 
     /** Screen corruption: crackle over a low electrical buzz. */
+    /**
+     * Digital corruption: a fast, uneven run of broken fragments about a third of a second long.
+     * Bit-crushed noise chunks at random sample rates, square blips at random pitches, a stuck
+     * fragment repeating like a skipping buffer, and a pitch dive, over a low mains thump.
+     */
     public playGlitch() {
         if (!this.ready('glitch', 150)) return;
-        this.crackle(0.3, 0.12 * StateManager.instance.prefs.sfxVolume);
-        this.tone(70, 62, 0.3, 0.12, 'sawtooth', 0.003);
+        const r = Math.random;
+        this.tone(55, 40, 0.25, 0.14, 'sawtooth', 0.002);
+        let d = 0;
+        const n = 7 + Math.floor(r() * 6);
+        for (let i = 0; i < n; i++) {
+            const len = 0.012 + r() * 0.035;
+            const kind = r();
+            if (kind < 0.35) {
+                this.crunchBurst(len, 0.16, d, 0.25 + r() * 2.5);
+            } else if (kind < 0.65) {
+                this.tone(150 + r() * 2600, 150 + r() * 2600, len, 0.06, 'square', 0.001, d);
+            } else if (kind < 0.85) {
+                // stuck buffer: one tiny fragment repeated
+                const hz = 300 + r() * 1500;
+                for (let k = 0; k < 3 + Math.floor(r() * 3); k++) this.tone(hz, hz, 0.012, 0.055, 'square', 0.001, d + k * 0.018);
+                d += 0.06;
+            } else {
+                this.tone(1800 + r() * 1200, 60, 0.07, 0.07, 'sawtooth', 0.001, d);
+            }
+            d += len + (r() < 0.3 ? 0.02 + r() * 0.04 : 0.003);
+        }
+    }
+
+    /** Bit-crushed noise for `seconds`; `rate` changes its grain from coarse buzz to fine hiss. */
+    private crunchBurst(seconds: number, volume: number, delay: number, rate: number) {
+        if (!this.ctx || !this.masterGain) return;
+        const level = volume * StateManager.instance.prefs.sfxVolume;
+        if (level <= 0) return;
+        this.crackle(0, 0); // builds the crushed buffer
+        const t = this.ctx.currentTime + delay;
+        const src = this.ctx.createBufferSource();
+        src.buffer = this.crunch;
+        src.loop = true;
+        src.playbackRate.value = rate;
+        const env = this.ctx.createGain();
+        env.gain.setValueAtTime(0.0001, t);
+        env.gain.linearRampToValueAtTime(level, t + 0.002);
+        env.gain.setValueAtTime(level, t + seconds * 0.8);
+        env.gain.linearRampToValueAtTime(0.0001, t + seconds);
+        src.connect(env).connect(this.masterGain);
+        src.start(t, Math.random() * 0.9);
+        src.stop(t + seconds + 0.01);
     }
 
     /** System failure: a two-note alarm, a tritone apart. */
@@ -260,8 +305,9 @@ export class AudioManager {
         if (!this.crunch) {
             this.crunch = this.ctx.createBuffer(1, this.ctx.sampleRate, this.ctx.sampleRate);
             const data = this.crunch.getChannelData(0);
-            for (let i = 0, v = 0; i < data.length; i++) { if (i % 8 === 0) v = Math.random() * 2 - 1; data[i] = v; }
+            for (let i = 0, v = 0; i < data.length; i++) { if (i % 8 === 0) v = Math.round((Math.random() * 2 - 1) * 4) / 4; data[i] = v; }
         }
+        if (seconds <= 0) return;
         const t = this.ctx.currentTime;
         const src = this.ctx.createBufferSource();
         src.buffer = this.crunch;

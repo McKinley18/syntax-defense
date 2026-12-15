@@ -1,5 +1,5 @@
 # [00] SYSTEM_MANIFEST: TOTAL_PROJECT_RECOVERY
-**VERSION:** 1.9.1 (Enemy Rollout, Warmer Music, Keyboard Intro)
+**VERSION:** 1.9.2 (Bass-Heavy Techno, Digital Glitch Sound)
 **UPDATED:** 2026-12-14
 **STATUS:** STABLE
 **ENGINE:** PIXI.js v8.x + React v19.x
@@ -8,6 +8,10 @@
 Syntax Defense is a high-fidelity, landscape-optimized tactical simulation built on a React/PIXI hybrid stack. This manifest serves as the absolute "Penny-Perfect" restoration script for the system.
 
 ## II. RECENT DEPLOYMENTS
+### V1.9.2
+- **Music:** deeper saturated kick, rolling sub bassline in every song, reese bass on four heavy tracks, crisper hats; levels rebalanced so nothing clips.
+- **Glitch sound:** rebuilt as a run of bit-crushed, stuttering digital fragments (intro and menu).
+
 ### V1.9.1
 - **Enemies:** every type has a distinct speed and health that never change. One new type every three levels, leading every wave for its first three. Difficulty grows only through units and waves. See DOC_04.
 - **Music:** lower and warmer: melody, arps and stabs moved down, bit-crusher removed, 9 kHz master low-pass, phone-audible kick punch.

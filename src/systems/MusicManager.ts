@@ -61,6 +61,8 @@ export class MusicManager {
     private ctx: BaseAudioContext | null = null;
     private input!: GainNode;       // all voices
     private synths!: GainNode;      // everything but drums: ducked by each kick
+    private drive!: GainNode;       // kick and sub bass: saturated for weight
+    private bassBus!: GainNode;     // sub bass, ducked by each kick into the drive
     private echo!: GainNode;        // send to the echo
     private filter!: BiquadFilterNode;
     private output!: GainNode;      // volume
@@ -100,12 +102,12 @@ export class MusicManager {
     public init(ctx: BaseAudioContext, destination: AudioNode) {
         this.ctx = ctx;
         this.input = ctx.createGain();
-        this.input.gain.value = 0.7; // headroom, so full volume does not distort
+        this.input.gain.value = 0.55; // headroom, so full volume does not distort
         this.filter = ctx.createBiquadFilter();
         this.filter.type = 'lowpass';
         this.filter.frequency.value = 9000; // takes the fizz off the top; lowered further while paused
         const limiter = ctx.createDynamicsCompressor();
-        limiter.threshold.value = -14;
+        limiter.threshold.value = -12;
         limiter.ratio.value = 6;
         this.output = ctx.createGain();
         this.output.gain.value = this.volume;
@@ -125,6 +127,17 @@ export class MusicManager {
 
         this.synths = ctx.createGain();
         this.synths.connect(this.input);
+
+        // Soft saturation on the low end adds harmonics, so the bass is felt even on small speakers.
+        const shaper = ctx.createWaveShaper();
+        const curve = new Float32Array(1024);
+        for (let i = 0; i < curve.length; i++) { const x = i / 511.5 - 1; curve[i] = Math.tanh(2.2 * x) / Math.tanh(2.2); }
+        shaper.curve = curve;
+        this.drive = ctx.createGain();
+        this.drive.gain.value = 0.5;
+        this.drive.connect(shaper).connect(this.input);
+        this.bassBus = ctx.createGain();
+        this.bassBus.connect(this.drive);
 
         this.noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
         const data = this.noise.getChannelData(0);
@@ -250,6 +263,15 @@ export class MusicManager {
             this.acid(t, midiToHz(36 + song.roots[bar] + interval), stepTime * 0.9, 300 + sweep * 2200, 0.32 * accent);
         }
 
+        // Rolling techno bass: a sub note on each of the three sixteenths between kicks, pumped by
+        // the sidechain. Heavy songs push it harder and lay a detuned reese under every bar.
+        const root = 36 + song.roots[bar];
+        if (pos % 4 !== 0) {
+            const vol = (song.heavy ? 0.36 : 0.2) * (pos % 4 === 2 ? 1 : 0.75) * (full ? 1 : 0.6);
+            this.sub(t, midiToHz(root - 12 + (song.heavy && pos === 14 ? 12 : 0)), stepTime * 0.85, vol);
+        }
+        if (song.heavy && full && pos === 0) this.reese(t, midiToHz(root), stepTime * STEPS);
+
         // Arpeggio: short filtered saw plucks bouncing through the echo, in the middle register
         if (song.arp > 0 && pos % song.arp === 0) {
             const order = [0, 1, 2, 3, 2, 1];
@@ -268,7 +290,7 @@ export class MusicManager {
         if (note.steps > 0 && (full || repeat % 2 === 1)) {
             const midi = note.midi - LEAD_DROP;
             const warmth = 700 + (1 - song.duty) * 1100;
-            this.lead(t, midiToHz(midi), stepTime * note.steps, full ? 0.1 : 0.07, warmth);
+            this.lead(t, midiToHz(midi), stepTime * note.steps, full ? 0.085 : 0.07, warmth);
             // Second time round a quieter voice shadows it a tritone below
             if (full && repeat % 4 === 3 && note.steps >= 3) this.pluck(t, midiToHz(midi - 6), stepTime * note.steps, 0.03, 0.5, 1000);
         }
@@ -310,10 +332,10 @@ export class MusicManager {
     }
 
     private drum(hit: string, t: number) {
-        if (hit === 'k' || hit === 'K') this.kick(t, 160, 46, 0.32, 0.75, true);
+        if (hit === 'k' || hit === 'K') this.kick(t, 170, 42, 0.42, 0.9, true);
         if (hit === 'K' || hit === 's') this.clap(t);
         else if (hit === 't') this.kick(t, 60, 28, 0.5, 0.6);
-        else if (hit === 'h') this.hiss(t, 0.035, 0.025, 7000);
+        else if (hit === 'h') this.hiss(t, 0.05, 0.025, 7000);
         else if (hit === 'o') this.hiss(t, 0.04, 0.12, 6000);
     }
 
@@ -324,11 +346,12 @@ export class MusicManager {
         const env = ctx.createGain();
         osc.type = 'sine';
         osc.frequency.setValueAtTime(from, t);
-        osc.frequency.exponentialRampToValueAtTime(to, t + 0.09);
+        osc.frequency.exponentialRampToValueAtTime(to, t + 0.11);
         env.gain.setValueAtTime(0.0001, t);
         env.gain.exponentialRampToValueAtTime(volume, t + 0.003);
+        env.gain.setTargetAtTime(volume * 0.6, t + 0.02, 0.06);
         env.gain.exponentialRampToValueAtTime(0.001, t + length);
-        osc.connect(env).connect(this.input);
+        osc.connect(env).connect(this.drive);
         osc.start(t);
         osc.stop(t + length + 0.02);
         if (duck) {
@@ -346,10 +369,56 @@ export class MusicManager {
             body.stop(t + 0.08);
         }
         if (duck) {
-            const g = this.synths.gain;
-            g.cancelScheduledValues(t);
-            g.setValueAtTime(0.35, t);
-            g.setTargetAtTime(1, t + 0.02, 0.07);
+            for (const g of [this.synths.gain, this.bassBus.gain]) {
+                g.cancelScheduledValues(t);
+                g.setValueAtTime(0.3, t);
+                g.setTargetAtTime(1, t + 0.02, 0.07);
+            }
+        }
+    }
+
+    /** Low sub note: a square through a tight low-pass, so it is round but has a little bite. */
+    private sub(t: number, hz: number, length: number, volume: number) {
+        const ctx = this.ctx!;
+        const osc = ctx.createOscillator();
+        osc.type = 'square';
+        osc.frequency.value = hz;
+        const filter = ctx.createBiquadFilter();
+        filter.type = 'lowpass';
+        filter.frequency.value = 240;
+        filter.Q.value = 2;
+        const env = ctx.createGain();
+        env.gain.setValueAtTime(0.0001, t);
+        env.gain.exponentialRampToValueAtTime(volume, t + 0.005);
+        env.gain.setTargetAtTime(0, t + length * 0.7, 0.02);
+        osc.connect(filter).connect(env).connect(this.bassBus);
+        osc.start(t);
+        osc.stop(t + length + 0.1);
+    }
+
+    /** Reese bass: two saws a little out of tune, under a slowly breathing low-pass. One bar long. */
+    private reese(t: number, hz: number, length: number) {
+        const ctx = this.ctx!;
+        const filter = ctx.createBiquadFilter();
+        filter.type = 'lowpass';
+        filter.Q.value = 4;
+        filter.frequency.setValueAtTime(220, t);
+        filter.frequency.linearRampToValueAtTime(620, t + length * 0.5);
+        filter.frequency.linearRampToValueAtTime(260, t + length);
+        const env = ctx.createGain();
+        env.gain.setValueAtTime(0.0001, t);
+        env.gain.exponentialRampToValueAtTime(0.13, t + 0.03);
+        env.gain.setValueAtTime(0.13, t + length * 0.9);
+        env.gain.linearRampToValueAtTime(0.0001, t + length);
+        filter.connect(env).connect(this.synths);
+        for (const detune of [-14, 14]) {
+            const osc = ctx.createOscillator();
+            osc.type = 'sawtooth';
+            osc.frequency.value = hz;
+            osc.detune.value = detune;
+            osc.connect(filter);
+            osc.start(t);
+            osc.stop(t + length + 0.02);
         }
     }
 

@@ -30,4 +30,5 @@ Every intro sound fades in and out over a few milliseconds, so none of them clic
 - Under the whole boot: a low fan rush and mains hum, with one self-test beep at the start.
 - The operator's lines: a mechanical key per character (click, thock, release), a deeper space bar, a backspace after typos, and a heavy Enter at the end of each command.
 - The machine's lines: the same keys, quieter and faster, as the terminal echoes output; the hard drive seeks under BIOS and loading lines.
-- Code: `AudioManager.playKeystroke`, `playTerminalCommand`, `playDiskSeek`, `playPostBeep`, `startBootAmbience`/`stopBootAmbience`.
+- Glitches: a third to most of a second of broken digital fragments over a low thump: bit-crushed noise at random grain, square blips at random pitches, a stuck fragment repeating like a skipping buffer, and pitch dives. Same sound on the menu title glitch.
+- Code: `AudioManager.playGlitch`, `playKeystroke`, `playTerminalCommand`, `playDiskSeek`, `playPostBeep`, `startBootAmbience`/`stopBootAmbience`.
