@@ -10,6 +10,7 @@ export class AudioManager {
     private isInitialized: boolean = false;
     private lastPlayed: Record<string, number> = {};
     private crunch: AudioBuffer | null = null;
+    private noise: AudioBuffer | null = null;
 
     private constructor() {
         this.musicManager = MusicManager.getInstance();
@@ -45,30 +46,143 @@ export class AudioManager {
         
         const finalVol = volume * StateManager.instance.prefs.sfxVolume;
         if (finalVol <= 0) return;
-        g.gain.setValueAtTime(finalVol, this.ctx.currentTime);
-        g.gain.exponentialRampToValueAtTime(0.01, this.ctx.currentTime + decay);
-        
+        // Fade in and out instead of switching on and off: an instant change is heard as a click.
+        const t = this.ctx.currentTime;
+        const end = t + Math.max(duration / 1000, decay);
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.exponentialRampToValueAtTime(finalVol, t + 0.004);
+        g.gain.exponentialRampToValueAtTime(0.0001, end);
+
         osc.connect(g);
         g.connect(this.masterGain);
-        
-        osc.start();
-        osc.stop(this.ctx.currentTime + duration/1000);
+
+        osc.start(t);
+        osc.stop(end + 0.02);
     }
 
     public startMusic() { this.musicManager.start(); }
     public stopMusic() { this.musicManager.stop(); }
     public playUiClick() { this.triggerTonedBlip(1200, 40, 0.2, 0.05, 'sine'); }
-    
+
+    // --- Terminal and intro sounds ---
+
+    /** A tone that fades in and out, so it never clicks. `delay` is in seconds. */
+    private tone(freq: number, to: number, seconds: number, volume: number, type: OscillatorType = 'square', attack = 0.004, delay = 0) {
+        if (!this.ctx || !this.masterGain) return;
+        const level = volume * StateManager.instance.prefs.sfxVolume;
+        if (level <= 0) return;
+        const t = this.ctx.currentTime + delay;
+        const osc = this.ctx.createOscillator();
+        const env = this.ctx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, t);
+        if (to !== freq) osc.frequency.exponentialRampToValueAtTime(to, t + seconds);
+        env.gain.setValueAtTime(0.0001, t);
+        env.gain.exponentialRampToValueAtTime(level, t + attack);
+        env.gain.exponentialRampToValueAtTime(0.0001, t + seconds);
+        osc.connect(env).connect(this.masterGain);
+        osc.start(t);
+        osc.stop(t + seconds + 0.02);
+    }
+
+    /** A burst of filtered white noise around `band` Hz: key clicks, static, relay snaps. */
+    private hiss(seconds: number, volume: number, band: number, q = 1, delay = 0) {
+        if (!this.ctx || !this.masterGain) return;
+        const level = volume * StateManager.instance.prefs.sfxVolume;
+        if (level <= 0) return;
+        if (!this.noise) {
+            this.noise = this.ctx.createBuffer(1, this.ctx.sampleRate, this.ctx.sampleRate);
+            const data = this.noise.getChannelData(0);
+            for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+        }
+        const t = this.ctx.currentTime + delay;
+        const src = this.ctx.createBufferSource();
+        src.buffer = this.noise;
+        src.loop = true;
+        const filter = this.ctx.createBiquadFilter();
+        filter.type = 'bandpass';
+        filter.frequency.value = band;
+        filter.Q.value = q;
+        const env = this.ctx.createGain();
+        env.gain.setValueAtTime(0.0001, t);
+        env.gain.exponentialRampToValueAtTime(level, t + 0.002);
+        env.gain.exponentialRampToValueAtTime(0.0001, t + seconds);
+        src.connect(filter).connect(env).connect(this.masterGain);
+        src.start(t, Math.random() * 0.9);
+        src.stop(t + seconds + 0.02);
+    }
+
+    /** Enter key on an old mechanical keyboard. */
     public playTerminalCommand() {
-        this.triggerTonedBlip(400, 100, 0.3, 0.1, 'square');
+        this.hiss(0.07, 0.5, 1800, 0.8);
+        this.tone(130, 70, 0.1, 0.3, 'triangle', 0.002);
     }
 
+    /** One key press: a plastic click and a soft thock, never quite the same twice. */
     public playTypeClick() {
-        this.triggerTonedBlip(800 + Math.random() * 200, 20, 0.1, 0.01, 'sine');
+        if (!this.ready('key', 25)) return;
+        this.hiss(0.03, 0.35, 2600 + Math.random() * 1400, 1.4);
+        this.tone(170 + Math.random() * 50, 90, 0.04, 0.12, 'triangle', 0.002);
     }
 
+    /** The computer printing text: quiet chip blips, at most about 20 a second. */
     public playDataChatter() {
-        this.triggerTonedBlip(2000, 10, 0.05, 0.01, 'sine');
+        if (!this.ready('chatter', 50)) return;
+        const notes = [880, 1320, 1760, 2640];
+        const f = notes[Math.floor(Math.random() * notes.length)];
+        this.tone(f, f, 0.025, 0.04, 'square', 0.002);
+    }
+
+    /** Old picture tube switching on: a thump, a burst of static and the high whine. */
+    public playCrtOn() {
+        this.tone(60, 40, 0.35, 0.4, 'triangle', 0.003);
+        this.hiss(0.45, 0.25, 4500, 0.6);
+        this.tone(7800, 8100, 1.2, 0.02, 'sine', 0.25, 0.05);
+    }
+
+    /** Screen corruption: crackle over a low electrical buzz. */
+    public playGlitch() {
+        if (!this.ready('glitch', 150)) return;
+        this.crackle(0.3, 0.12 * StateManager.instance.prefs.sfxVolume);
+        this.tone(70, 62, 0.3, 0.12, 'sawtooth', 0.003);
+    }
+
+    /** System failure: a two-note alarm, a tritone apart. */
+    public playErrorAlarm() {
+        this.tone(740, 740, 0.16, 0.1, 'square');
+        this.tone(523, 523, 0.3, 0.1, 'square', 0.004, 0.18);
+    }
+
+    /** Studio logo: a dark synth chord that swells open, then a bell on PRESENTS. */
+    public playSplash() {
+        if (!this.ctx || !this.masterGain) return;
+        const level = 0.05 * StateManager.instance.prefs.sfxVolume;
+        if (level <= 0) return;
+        const t = this.ctx.currentTime;
+        const filter = this.ctx.createBiquadFilter();
+        filter.type = 'lowpass';
+        filter.frequency.setValueAtTime(300, t);
+        filter.frequency.exponentialRampToValueAtTime(2200, t + 1.2);
+        filter.frequency.exponentialRampToValueAtTime(500, t + 2.8);
+        const env = this.ctx.createGain();
+        env.gain.setValueAtTime(0.0001, t);
+        env.gain.exponentialRampToValueAtTime(level, t + 0.6);
+        env.gain.setValueAtTime(level, t + 1.6);
+        env.gain.exponentialRampToValueAtTime(0.0001, t + 3);
+        filter.connect(env).connect(this.masterGain);
+        for (const f of [110, 164.8, 220, 261.6]) {           // A minor
+            for (const detune of [-7, 7]) {
+                const osc = this.ctx.createOscillator();
+                osc.type = 'sawtooth';
+                osc.frequency.value = f;
+                osc.detune.value = detune;
+                osc.connect(filter);
+                osc.start(t);
+                osc.stop(t + 3.05);
+            }
+        }
+        this.tone(1760, 1760, 1.3, 0.07, 'triangle', 0.004, 1.1);
+        this.tone(2637, 2637, 0.9, 0.03, 'sine', 0.004, 1.1);
     }
 
     /** Pitch slide with an optional noise layer: the two ingredients of most arcade sounds. */

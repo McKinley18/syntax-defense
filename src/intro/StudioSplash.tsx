@@ -6,28 +6,21 @@ export const StudioSplash: React.FC = () => {
     const [phase, setPhase] = useState(0); 
     const hasTransitioned = useRef(false);
 
+    const leave = () => {
+        if (hasTransitioned.current) return;
+        hasTransitioned.current = true;
+        StateManager.instance.setPrefs({ skipCinematics: true }); // PERSIST JOURNEY
+        StateManager.instance.transitionTo(AppState.MAIN_MENU);
+    };
+
     useEffect(() => {
-        // Subtle hardware hum on entry
-        AudioManager.getInstance().resume().then(() => {
-            AudioManager.getInstance().triggerTonedBlip(60, 2000, 0.15, 1.5, 'sine');
-        });
+        AudioManager.getInstance().resume().then(() => AudioManager.getInstance().playSplash());
 
-        // ACT 1: MONOLITH Transformation
-        const t1 = setTimeout(() => setPhase(1), 500);
-        
-        // ACT 2: PRESENTS Manifestation
-        const t2 = setTimeout(() => setPhase(2), 3000); 
-        
-        // ACT 3: PURGE & TRANSITION (Clean handoff to Main Menu)
-        const t3 = setTimeout(() => setPhase(3), 5500);
-
-        const t4 = setTimeout(() => {
-            if (!hasTransitioned.current) {
-                hasTransitioned.current = true;
-                StateManager.instance.setPrefs({ skipCinematics: true }); // PERSIST JOURNEY
-                StateManager.instance.transitionTo(AppState.MAIN_MENU);
-            }
-        }, 6200);
+        // About 3 seconds: logo forms, PRESENTS appears, everything fades to the menu.
+        const t1 = setTimeout(() => setPhase(1), 150);
+        const t2 = setTimeout(() => setPhase(2), 1100);
+        const t3 = setTimeout(() => setPhase(3), 2500);
+        const t4 = setTimeout(leave, 3000);
 
         return () => {
             [t1, t2, t3, t4].forEach(clearTimeout);
@@ -35,7 +28,8 @@ export const StudioSplash: React.FC = () => {
     }, []);
 
     return (
-        <div style={{
+        <div onPointerDown={leave} style={{
+            cursor: 'pointer',
             backgroundColor: '#000',
             width: '100%',
             height: '100%',
@@ -47,13 +41,13 @@ export const StudioSplash: React.FC = () => {
             zIndex: 1000
         }}>
             {/* BRANDING BLOCK */}
-            {phase < 3 && (
+            {phase < 4 && (
                 <div style={{
                     display: 'flex',
                     flexDirection: 'column',
                     alignItems: 'center',
                     transform: 'translateY(-3rem)',
-                    animation: phase === 3 ? 'fade-out-blur 0.6s forwards' : 'none'
+                    animation: phase === 3 ? 'fade-out-blur 0.5s forwards' : 'none'
                 }}>
                     <div className="pillars-bg">
                         <div className={`pillar p1 ${phase >= 1 ? 'straight' : ''}`}></div>
@@ -83,7 +77,7 @@ export const StudioSplash: React.FC = () => {
                     background: #00ffff;
                     box-shadow: 0 0 30px #00ffff;
                     border-radius: 1px;
-                    transition: all 2s cubic-bezier(0.4, 0, 0.2, 1);
+                    transition: all 0.9s cubic-bezier(0.4, 0, 0.2, 1);
                 }
 
                 .pillar.p1 { left: 0; height: 140px; }
@@ -103,7 +97,7 @@ export const StudioSplash: React.FC = () => {
                 }
 
                 .manifest-text.fade-in {
-                    animation: text-fade-in 1.5s forwards;
+                    animation: text-fade-in 0.8s forwards;
                 }
 
                 .presents-container {
@@ -112,7 +106,7 @@ export const StudioSplash: React.FC = () => {
                 }
 
                 .presents-container.fade-in-approach {
-                    animation: presents-reveal 2s cubic-bezier(0.2, 0, 0.2, 1) forwards;
+                    animation: presents-reveal 0.9s cubic-bezier(0.2, 0, 0.2, 1) forwards;
                 }
 
                 .presents-text {

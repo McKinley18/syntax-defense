@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Engine } from '../core/Engine';
+import { Engine, MAP_WIDTH, MAP_HEIGHT } from '../core/Engine';
 import { MapManager } from '../systems/MapManager';
 import { TowerManager } from '../systems/TowerManager';
 import { InputManager } from '../systems/InputManager';
@@ -85,10 +85,18 @@ export const GameCanvas = () => {
                     towerManager.getContainer(),
                     effects.container
                 );
-                app.stage.hitArea = new PIXI.Rectangle(0, 0, 1600, 720);
+                app.stage.hitArea = new PIXI.Rectangle(0, 0, MAP_WIDTH, MAP_HEIGHT);
+
+                // Grid around the map, redrawn whenever the screen changes shape.
+                const fitBackdrop = () => {
+                    const v = engine.view;
+                    mapManager.drawBackdrop(-v.x / v.scale, -v.y / v.scale, (v.width - v.x) / v.scale, (v.height - v.y) / v.scale);
+                };
+                const stopFit = engine.onResize(fitBackdrop);
 
                 systemsRef.current = { towerManager, waveManager, kernel };
                 cleanup = () => {
+                    stopFit();
                     inputManager.destroy();
                     waveManager.destroy();
                     towerManager.destroy();

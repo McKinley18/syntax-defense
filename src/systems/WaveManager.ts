@@ -94,7 +94,7 @@ export class WaveManager {
             for (const group of wave) {
                 this.spawns.push({ ...group, time, wave: index + 1 });
                 rewardTotal += VISUAL_REGISTRY[group.type].reward * group.count;
-                time += this.plan.rowInterval;
+                time += group.after;
             }
             time += WAVE_GAP;
         });

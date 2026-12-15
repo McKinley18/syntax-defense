@@ -16,15 +16,17 @@ Rules live in `src/core/Level.ts`, enemy stats in `src/VisualRegistry.ts`, tower
 | 5 | 4 | 48 | 1120 | 448 |
 | 8 | 5 | 80 | 1590 | 635 |
 | 10 (boss) | 7 | 117 | 2190 | 874 |
-| 15 | 9 | 198 | 2650 | 1060 |
-| 20 (boss) | 12 | 317 | 3740 | 1495 |
-| 30 (boss) | 17 | 617 | 4720 | 1886 |
-| 40 (boss) | 22 | 1017 | 5410 | 2162 |
-| 50 (2 bosses) | 27 | 1518 | 6090 | 2438 |
+| 15 | 9 | 198 | 2580 | 1032 |
+| 20 (boss) | 12 | 317 | 3560 | 1426 |
+| 30 (boss) | 17 | 617 | 4430 | 1771 |
+| 40 (boss) | 22 | 1017 | 5060 | 2024 |
+| 50 (2 bosses) | 27 | 1518 | 5690 | 2277 |
 
-- Waves per level: `2 + floor((level - 1) / 2)`. Pairs per wave: `4 + floor(level / 2)`.
+- Waves per level: `2 + floor((level - 1) / 2)`. Ranks per wave: `4 + floor(level / 2)`. A rank is two enemies side by side.
 - Waves follow each other automatically after a 4 second gap. There is no limit on the number of levels.
-- Pairs arrive closer together as levels rise, down to 14 frames apart.
+- **Rank and file:** each wave is split into squads, blocks of one enemy type marching two abreast, 28 stage units (0.7 tile) between ranks. Squads have 3 ranks early on, rising to 6 by level 24 (`squadSize`). One type moves at one speed, so a squad keeps its shape all the way to the Kernel. Squad order is random.
+- Gaps between squads share out 75% of the time an even stream of the same enemies would take (`SQUAD_PACE`), at least 50 frames. That stream gets denser as levels rise, so gaps shrink.
+- Boss waves: the boss or bosses first, then an escort squad of 4 ranks.
 - Each wave picks 2 or 3 enemy types from those unlocked. The mix is then adjusted so a lucky draw cannot make a level easier than intended.
 - Every 10th level is a boss level. See section IV.
 - Standard mode gives 20 seconds to build. Hardcore gives none, with 25% more units and 10% more credits.
@@ -37,16 +39,16 @@ Rules live in `src/core/Level.ts`, enemy stats in `src/VisualRegistry.ts`, tower
 - **Repair:** `250 + 50 x level` credits for 5 integrity (25%). Integrity carries over between levels.
 - **Selling:** returns 75% of everything spent on the tower.
 
-### Balance check (2026-12-14, V1.7.0)
+### Balance check (2026-12-14, V1.8.0)
 Simulated players ran through the real game code, 150 games each per mode. They react instantly and ignore enemy traits, so treat the results as a guide and adjust after watching real players.
 
 | Simulated player | Median last level, Standard | Median last level, Hardcore |
 |---|---|---|
-| Single-minded (best damage per credit, few weapon types) | 23 | 21 |
-| Mixed (random towers, decent spots) | 27 | 25 |
-| Careless (random towers, poor spots) | 9 | 8 |
+| Single-minded (best damage per credit, few weapon types) | 21 | 22 |
+| Mixed (random towers, decent spots) | 30 | 32 |
+| Careless (random towers, poor spots) | 9 | 7 |
 
-Mixing weapons now beats repeating the best one. Starting fresh on a level, all three won levels 1, 3, 5, 8 and 10 in at least 79 of 80 tries. To make the game easier or harder, edit the `GRANTS` table in `src/core/Level.ts`.
+Squads bunch enemies together, which favors splash weapons. With unchanged credits the mixed player's median rose from 27 to 40, so the grants from level 15 on were trimmed (15: 2580, 20: 3100, 30: 3850, then +55 a level). Mixing weapons beats repeating the best one. Starting fresh on a level, all three won levels 1, 3, 5, 8 and 10 in at least 79 of 80 tries. To make the game easier or harder, edit the `GRANTS` table in `src/core/Level.ts`.
 
 ## IV. ENEMIES (CONSTANT)
 | Enemy | Health | Speed | Reward weight | First level | Trait |

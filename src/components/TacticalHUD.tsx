@@ -1,3 +1,4 @@
+import { HUD_SHARE } from '../core/Engine';
 import React, { useState, useEffect, useRef } from 'react';
 import { StateManager, AppState } from '../core/StateManager';
 import { TOWER_CONFIGS, TowerType, Tower, TargetMode } from '../entities/Tower';
@@ -100,8 +101,9 @@ const HudTurretIcon: React.FC<{ type: TowerType, color: string, size?: number }>
     }
 };
 
-// The stage is 1600 x 720 stretched to the window, so tile sizes map directly to viewport units.
-const HUD_HEIGHT = `${160 / 7.2}vh`;
+// Widths are in viewport units. The map above keeps square tiles and is fitted by Engine.resize,
+// which reserves HUD_SHARE of the screen height for this bar.
+const HUD_HEIGHT = `${HUD_SHARE * 100}vh`;
 const HUD_MARGIN = '2.5vw';
 const SIDE_WIDTH = '22.5vw';
 const CENTER_WIDTH = '42.5vw';

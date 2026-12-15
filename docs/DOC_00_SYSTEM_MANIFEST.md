@@ -1,5 +1,5 @@
 # [00] SYSTEM_MANIFEST: TOTAL_PROJECT_RECOVERY
-**VERSION:** 1.7.0 (Bosses, Weapon Roles, Reactive Music)
+**VERSION:** 1.8.0 (Square Grid, Squads, Techno Soundtrack, Short Intro)
 **UPDATED:** 2026-12-14
 **STATUS:** STABLE
 **ENGINE:** PIXI.js v8.x + React v19.x
@@ -8,6 +8,12 @@
 Syntax Defense is a high-fidelity, landscape-optimized tactical simulation built on a React/PIXI hybrid stack. This manifest serves as the absolute "Penny-Perfect" restoration script for the system.
 
 ## II. RECENT DEPLOYMENTS
+### V1.8.0
+- **Square grid:** The map keeps square tiles on every screen shape and is scaled evenly to fit. The spare space shows more of the grid, dimmer and not playable. See DOC_03.
+- **Techno soundtrack:** The same melodies, now played as dark techno. See DOC_05.
+- **Rank and file:** Enemies march in squads of one type, two abreast in tight ranks, with gaps between squads. Late-game credit grants trimmed to keep the challenge. See DOC_04.
+- **Intro:** About 14 s instead of about 45 s, with one tap instead of three. Tap anywhere to skip. The new sounds fade in and out, so there are no clicks. See DOC_01.
+
 ### V1.7.0
 - **Bosses:** Four different bosses at levels 10, 20, 30 and 40, then in pairs.
 - **Enemy traits and weapon roles:** Armor, healing, splitting and fading, each with weapons that counter it. See DOC_04.
@@ -25,7 +31,7 @@ Syntax Defense is a high-fidelity, landscape-optimized tactical simulation built
 
 ### V1.5.0
 - **High-Contrast Path:** MapManager now renders solid black pathways that physically mask the underlying tactical grid.
-- **Seamless Auto-Skip:** Returning users bypass the Terminal Boot and Interaction Gate, jumping directly to the Main Menu.
+- **Seamless Auto-Skip:** Returning users bypass the intro and go straight to the Main Menu. First-time players can tap to skip it.
 - **Neural Typing Audio:** Multi-layered mechanical typing SFX (Noise-Snap + Low-End Thud).
 - **Kinetic CRT Split:** Multi-stage fission reveal for the hardware ignition sequence.
 

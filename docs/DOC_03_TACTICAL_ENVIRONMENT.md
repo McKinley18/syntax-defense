@@ -3,7 +3,7 @@
 ## I. PHYSICAL TOPOGRAPHY (V1.7.0)
 - **Grid Resolution:** 40 Columns x 14 Rows.
 - **Node Matrix:** 560 logical nodes.
-- **Scaling Law:** Full-Surface Stretch (Independent X/Y).
+- **Scaling Law:** Square tiles on every screen. The 40 x 14 map (1600 x 560 stage units) is scaled the same on X and Y to fit the space above the HUD bar (bottom 22% of the screen) and centred. Spare space is filled with a dimmer, unplayable continuation of the grid, so any screen shape shows whole squares.
 - **Logical Dimension:** 1600px x 560px (Simulation) within a 720px Engine Frame.
 
 ## II. ZONAL DEFINITIONS

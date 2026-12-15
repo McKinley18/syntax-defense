@@ -12,7 +12,8 @@ import { BOSS_ORDER, EnemyType, VISUAL_REGISTRY } from '../VisualRegistry';
  */
 export type GameMode = 'STANDARD' | 'HARDCORE';
 
-export interface SpawnGroup { type: EnemyType; count: 1 | 2; }
+/** One rank: one or two enemies side by side. `after` is the frames to wait before the next rank. */
+export interface SpawnGroup { type: EnemyType; count: 1 | 2; after: number; }
 export interface MacroCell { mx: number; mr: number; }
 
 export interface LevelPlan {
@@ -92,6 +93,49 @@ function generatePath(rng: () => number): MacroCell[] {
     return path;
 }
 
+/** Ranks per squad: 3 early on, up to 6 later. */
+export const squadSize = (level: number) => Math.min(6, 3 + Math.floor(level / 8));
+/** Distance between ranks inside a squad, in stage units (a tile is 40). */
+export const RANK_SPACING = 28;
+/** Shortest gap between the back of one squad and the front of the next, in frames. */
+export const MIN_SQUAD_GAP = 50;
+/** Share of an even stream's length that a wave of squads takes. Squads bunch up, which suits
+ *  splash weapons, so they come a little faster to keep the same challenge. */
+export const SQUAD_PACE = 0.75;
+
+/**
+ * Sort a wave's ranks into squads: blocks of one enemy type that move at one speed,
+ * so the formation holds all the way down the path. Squad order is random.
+ */
+function formSquads(ranks: EnemyType[], size: number, rng: () => number): EnemyType[][] {
+    const byType = new Map<EnemyType, number>();
+    for (const t of ranks) byType.set(t, (byType.get(t) ?? 0) + 1);
+    const squads: EnemyType[][] = [];
+    for (const [type, n] of byType) {
+        const count = Math.max(1, Math.round(n / size));          // squads of this type
+        for (let i = 0; i < count; i++) {
+            const ranksHere = Math.floor(n / count) + (i < n % count ? 1 : 0);
+            squads.push(Array(ranksHere).fill(type));
+        }
+    }
+    for (let i = squads.length - 1; i > 0; i--) {
+        const j = Math.floor(rng() * (i + 1));
+        [squads[i], squads[j]] = [squads[j], squads[i]];
+    }
+    return squads;
+}
+
+/**
+ * Timing for a wave of squads: ranks close together, then a gap. The gaps share out whatever is
+ * left of `budget` frames, so a wave lasts about as long as an even stream of the same enemies.
+ */
+function march(squads: EnemyType[][], budget: number): SpawnGroup[] {
+    const step = (t: EnemyType) => Math.ceil(RANK_SPACING / VISUAL_REGISTRY[t].speed);
+    const tight = squads.reduce((s, q) => s + (q.length - 1) * step(q[0]), 0);
+    const gap = Math.max(MIN_SQUAD_GAP, Math.round((budget - tight) / squads.length));
+    return squads.flatMap(q => q.map((type, i) => ({ type, count: 2 as const, after: i < q.length - 1 ? step(type) : gap })));
+}
+
 function generateWaves(level: number, mode: GameMode, rng: () => number): SpawnGroup[][] {
     const pick = <T,>(a: T[]): T => a[Math.floor(rng() * a.length)];
     const unlocked = ENEMY_UNLOCK.filter(([, l]) => level >= l).map(([t]) => t);
@@ -122,13 +166,15 @@ function generateWaves(level: number, mode: GameMode, rng: () => number): SpawnG
         if (Math.abs(next - target) < Math.abs(sum - target)) { waves[w][r] = candidate; sum = next; }
     }
 
-    const groups: SpawnGroup[][] = waves.map(w => w.map(type => ({ type, count: 2 as const })));
-    // Boss levels add one more wave with the boss in front and a small escort behind it.
+    const budget = rows * rowInterval(level) * SQUAD_PACE;
+    const groups: SpawnGroup[][] = waves.map(w => march(formSquads(w, squadSize(level), rng), budget));
+    // Boss levels add one more wave: the boss in front, then an escort squad.
     const bosses = bossesFor(level);
     if (bosses.length > 0) {
+        const escort = pick([EnemyType.GLIDER, EnemyType.STRIDER]);
         groups.push([
-            ...bosses.map(type => ({ type, count: 1 as const })),
-            ...Array.from({ length: 4 }, () => ({ type: pick([EnemyType.GLIDER, EnemyType.STRIDER]), count: 2 as const }))
+            ...bosses.map(type => ({ type, count: 1 as const, after: 90 })),
+            ...march([Array(4).fill(escort)], 0)
         ]);
     }
     return groups;
@@ -139,8 +185,8 @@ function generateWaves(level: number, mode: GameMode, rng: () => number): SpawnG
  * The curve was fitted by running simulated players through the real game code
  * (see docs/DOC_04_GAMEPLAY_LOGIC.md). Re-check it after changing tower or enemy stats.
  */
-const GRANTS: [level: number, credits: number][] = [[1, 450], [3, 780], [5, 1120], [10, 1900], [15, 2650], [20, 3250], [30, 4100]];
-const GRANT_PER_LEVEL_AFTER = 60;
+const GRANTS: [level: number, credits: number][] = [[1, 450], [3, 780], [5, 1120], [10, 1900], [15, 2580], [20, 3100], [30, 3850]];
+const GRANT_PER_LEVEL_AFTER = 55;
 const BOSS_LEVEL_BONUS = 1.15;
 
 function creditsFor(level: number, mode: GameMode): { start: number, kills: number } {

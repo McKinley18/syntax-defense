@@ -12,6 +12,7 @@ export const GRID_ROWS = 14;
  */
 export class MapManager {
     private container: PIXI.Container;
+    private backdropGraphics: PIXI.Graphics;
     private gridGraphics: PIXI.Graphics;
     private pathGraphics: PIXI.Graphics;
     private borderGraphics: PIXI.Graphics;
@@ -19,11 +20,13 @@ export class MapManager {
     
     constructor() {
         this.container = new PIXI.Container();
+        this.backdropGraphics = new PIXI.Graphics();
         this.gridGraphics = new PIXI.Graphics();
         this.pathGraphics = new PIXI.Graphics();
         this.borderGraphics = new PIXI.Graphics();
         
         // TRIPLE-LOCK STACK
+        this.container.addChild(this.backdropGraphics);
         this.container.addChild(this.gridGraphics);
         this.container.addChild(this.pathGraphics);
         this.container.addChild(this.borderGraphics);
@@ -68,7 +71,35 @@ export class MapManager {
         this.corruption = amount;
         const red = Math.round(255 * amount);
         const rest = 255 - red;
-        this.gridGraphics.tint = this.borderGraphics.tint = (red << 16) | (rest << 8) | rest;
+        this.backdropGraphics.tint = this.gridGraphics.tint = this.borderGraphics.tint = (red << 16) | (rest << 8) | rest;
+    }
+
+    /**
+     * Fill the screen around the map with the same square grid, dimmer and not playable,
+     * so any screen shape shows whole squares instead of stretched ones.
+     * `left`, `top`, `right`, `bottom` are the visible area in stage units.
+     */
+    public drawBackdrop(left: number, top: number, right: number, bottom: number) {
+        const g = this.backdropGraphics;
+        g.clear();
+        const x0 = Math.floor(left / TILE_SIZE) * TILE_SIZE, x1 = Math.ceil(right / TILE_SIZE) * TILE_SIZE;
+        const y0 = Math.floor(top / TILE_SIZE) * TILE_SIZE, y1 = Math.ceil(bottom / TILE_SIZE) * TILE_SIZE;
+        const mapW = GRID_COLS * TILE_SIZE, mapH = GRID_ROWS * TILE_SIZE;
+        for (let x = x0; x <= x1; x += TILE_SIZE) {
+            if (x >= 0 && x <= mapW) {   // inside the map's columns: only above and below the map
+                if (y0 < 0) g.moveTo(x, y0).lineTo(x, 0);
+                if (y1 > mapH) g.moveTo(x, mapH).lineTo(x, y1);
+            } else g.moveTo(x, y0).lineTo(x, y1);
+        }
+        for (let y = y0; y <= y1; y += TILE_SIZE) {
+            if (y >= 0 && y <= mapH) {
+                if (x0 < 0) g.moveTo(x0, y).lineTo(0, y);
+                if (x1 > mapW) g.moveTo(mapW, y).lineTo(x1, y);
+            } else g.moveTo(x0, y).lineTo(x1, y);
+        }
+        g.stroke({ color: 0xffffff, width: 1, alpha: 0.18 });
+        // Frame around the playable map.
+        g.rect(0, 0, mapW, mapH).stroke({ color: 0xffffff, width: 2, alpha: 0.5 });
     }
 
     private drawGrid() {

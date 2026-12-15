@@ -1,6 +1,6 @@
 # Syntax Defense: Project Guide and Improvement Plan
 
-Written 2026-12-14, updated the same day for V1.6.0 and V1.7.0.
+Written 2026-12-14, updated the same day for V1.6.0, V1.7.0 and V1.8.0.
 
 How findings are labelled:
 
@@ -72,7 +72,7 @@ MAIN_MENU -> ARCHIVE | DIAGNOSTICS
 
 1. Start with 600 credits (Hardcore: 450) and a 10-second prep clock.
 2. Click a tower card, then click a free tile. Right-click or Esc cancels.
-3. Enemies spawn in pairs. Each one that reaches the Kernel costs 1 integrity.
+3. Enemies march in squads of 3 to 6 ranks, two abreast. Each one that reaches the Kernel costs 1 integrity.
 4. After a wave: kill rewards, a completion grant, and 5% interest if no damage was taken.
 5. **All towers are removed, a new path is generated, and the player rebuilds.** This is the game's most distinctive rule.
 
@@ -198,7 +198,7 @@ P1 and P3 matter most, because they get worse the longer someone plays.
 ## 7. Feel, interface and accessibility
 
 - **Combat feedback.** Hit numbers, particles and a kill sound already exist but are not connected (`HitMarker`, `ParticleManager`, `playPurge`). This is the best visual improvement for the effort. [Code]
-- **Stretched picture.** Width and height scale separately, so tiles are not square. At 1366 x 768 a tile is 34 x 43 px and range circles become ovals. Use uniform scaling with a decorative border. [Run: screenshot]
+- **Stretched picture (fixed in 1.8.0: uniform scale, grid fills the spare space).** Width and height scale separately, so tiles are not square. At 1366 x 768 a tile is 34 x 43 px and range circles become ovals. Use uniform scaling with a decorative border. [Run: screenshot]
 - **Keyboard shortcuts.** 1-6 to pick towers, Space to start or pause, U to upgrade, S to sell.
 - **Placement feedback.** The preview looks the same on valid and invalid tiles. Tint it green or red. [Code]
 - **Duplicate controls.** Selecting a tower shows upgrade and sell in both the HUD and a pop-up that covers the map. Keep one. [Code]

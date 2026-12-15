@@ -48,7 +48,8 @@ const BOSS = parse(BOSS_SONG);
 
 /**
  * MUSIC MANAGER
- * Plays tracker-style songs through four synthesised voices, and changes with the game:
+ * Plays tracker-style songs as dark techno (kick, clap, hats, acid bass, plucks, crushed lead),
+ * and changes with the game:
  * sparse while building, full in battle, its own theme for bosses, and a heartbeat when
  * the Kernel is close to failing.
  */
@@ -56,11 +57,12 @@ export class MusicManager {
     private static instance: MusicManager;
     private ctx: BaseAudioContext | null = null;
     private input!: GainNode;       // all voices
+    private synths!: GainNode;      // everything but drums: ducked by each kick
+    private crusher!: WaveShaperNode; // lead bit-crusher
     private echo!: GainNode;        // send to the echo
     private filter!: BiquadFilterNode;
     private output!: GainNode;      // volume
     private noise!: AudioBuffer;
-    private pulses = new Map<number, PeriodicWave>();
     private timer: number | null = null;
 
     private nextTime = 0;
@@ -95,12 +97,11 @@ export class MusicManager {
 
     public init(ctx: BaseAudioContext, destination: AudioNode) {
         this.ctx = ctx;
-        this.pulses.clear();
         this.input = ctx.createGain();
         this.input.gain.value = 0.7; // headroom, so full volume does not distort
         this.filter = ctx.createBiquadFilter();
         this.filter.type = 'lowpass';
-        this.filter.frequency.value = 9000; // takes the digital edge off, like an old speaker
+        this.filter.frequency.value = 16000; // open: lowered only while paused
         const limiter = ctx.createDynamicsCompressor();
         limiter.threshold.value = -14;
         limiter.ratio.value = 6;
@@ -119,6 +120,15 @@ export class MusicManager {
         this.echo.connect(delay);
         delay.connect(dull).connect(feedback).connect(delay);
         dull.connect(this.input);
+
+        this.synths = ctx.createGain();
+        this.synths.connect(this.input);
+        // 5-bit steps on the lead: the hard, digital edge.
+        this.crusher = ctx.createWaveShaper();
+        const curve = new Float32Array(1024);
+        for (let i = 0; i < curve.length; i++) curve[i] = Math.round((i / 511.5 - 1) * 16) / 16;
+        this.crusher.curve = curve;
+        this.crusher.connect(this.synths);
 
         this.noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
         const data = this.noise.getChannelData(0);
@@ -217,7 +227,7 @@ export class MusicManager {
     private updateFilter() {
         if (!this.ctx) return;
         const muffled = StateManager.instance.isPaused && this.previewBars === 0;
-        this.filter.frequency.setTargetAtTime(muffled ? 450 : 9000, this.ctx.currentTime, 0.15);
+        this.filter.frequency.setTargetAtTime(muffled ? 450 : 16000, this.ctx.currentTime, 0.15);
     }
 
     // --- ONE SIXTEENTH NOTE ---
@@ -235,27 +245,29 @@ export class MusicManager {
         const full = preview || this.scene !== 'PREP';
         const tones = song.tones[bar];
 
-        // Bass: triangle wave, as on the old consoles
+        // Acid bass: a resonant filter that opens and closes over 8 bars
         const b = song.bass[pos];
-        if (b !== '.') {
+        if (b !== '.' && (full || pos % 4 === 2)) {
             const interval = { r: 0, o: 12, f: 7, x: 6 }[b] ?? 0;
-            this.tone(t, midiToHz(36 + song.roots[bar] + interval), stepTime * 1.8, 'triangle', 0.5);
+            const sweep = 0.5 - 0.5 * Math.cos((this.step % (STEPS * 8)) / (STEPS * 8) * Math.PI * 2);
+            const accent = pos % 4 === 2 ? 1 : 0.7;
+            this.acid(t, midiToHz(36 + song.roots[bar] + interval), stepTime * 0.9, 300 + sweep * 2200, 0.32 * accent);
         }
 
-        // Arpeggio: one thin voice faking a whole chord
+        // Arpeggio: short filtered saw plucks bouncing through the echo
         if (song.arp > 0 && pos % song.arp === 0) {
             const order = [0, 1, 2, 3, 2, 1];
             const tone = tones[order[Math.floor(this.step / song.arp) % order.length]];
-            this.tone(t, midiToHz(60 + tone), stepTime * song.arp * 0.9, 0.125, full ? 0.07 : 0.09, 0.4);
+            this.pluck(t, midiToHz(60 + tone), stepTime * song.arp * 0.8, full ? 0.07 : 0.09, 0.45, 2600);
         }
 
-        // Lead: rests on every other pass while building, so the tune has room to breathe
+        // Lead: bit-crushed detuned saws; rests on every other pass while building
         const note = song.notes[bar][pos];
         if (note.steps > 0 && (full || repeat % 2 === 1)) {
-            const drift = (Math.random() - 0.5) * 12; // slightly out of tune, on purpose
-            this.tone(t, midiToHz(note.midi), stepTime * note.steps, song.duty, full ? 0.16 : 0.1, 0.5, drift);
+            const bright = 900 + (1 - song.duty) * 3000;
+            this.lead(t, midiToHz(note.midi), stepTime * note.steps, full ? 0.12 : 0.08, bright);
             // Second time round a quieter voice shadows it a tritone below
-            if (full && repeat % 4 === 3 && note.steps >= 3) this.tone(t, midiToHz(note.midi - 6), stepTime * note.steps, 0.5, 0.04, 0.6);
+            if (full && repeat % 4 === 3 && note.steps >= 3) this.pluck(t, midiToHz(note.midi - 6), stepTime * note.steps, 0.035, 0.6, 1200);
         }
 
         if (full) this.drum(song.drums[bar % song.drums.length][pos], t);
@@ -269,39 +281,6 @@ export class MusicManager {
     }
 
     // --- VOICES ---
-    private pulse(duty: number): PeriodicWave {
-        let wave = this.pulses.get(duty);
-        if (!wave) {
-            const n = 32, real = new Float32Array(n), imag = new Float32Array(n);
-            for (let k = 1; k < n; k++) real[k] = (2 / (k * Math.PI)) * Math.sin(k * Math.PI * duty);
-            wave = this.ctx!.createPeriodicWave(real, imag);
-            this.pulses.set(duty, wave);
-        }
-        return wave;
-    }
-
-    private tone(t: number, hz: number, length: number, voice: 'triangle' | number, volume: number, echo = 0, detune = 0) {
-        const ctx = this.ctx!;
-        const osc = ctx.createOscillator();
-        if (voice === 'triangle') osc.type = 'triangle';
-        else osc.setPeriodicWave(this.pulse(voice));
-        osc.frequency.value = hz;
-        osc.detune.value = detune;
-        const env = ctx.createGain();
-        env.gain.setValueAtTime(0, t);
-        env.gain.linearRampToValueAtTime(volume, t + 0.004);
-        env.gain.setTargetAtTime(volume * 0.6, t + 0.004, 0.08);
-        env.gain.setTargetAtTime(0, t + length * 0.85, 0.025);
-        osc.connect(env).connect(this.input);
-        if (echo > 0) {
-            const send = ctx.createGain();
-            send.gain.value = echo;
-            env.connect(send).connect(this.echo);
-        }
-        osc.start(t);
-        osc.stop(t + length + 0.15);
-    }
-
     /** Two low saws, barely apart, so they beat against each other. */
     private drone(t: number, hz: number, length: number) {
         const ctx = this.ctx!;
@@ -315,7 +294,7 @@ export class MusicManager {
         env.gain.linearRampToValueAtTime(0.22, t + length * 0.2);
         env.gain.setValueAtTime(0.22, t + length * 0.8);
         env.gain.linearRampToValueAtTime(0, t + length);
-        dark.connect(env).connect(this.input);
+        dark.connect(env).connect(this.synths);
         for (const detune of [-9, 9]) {
             const osc = ctx.createOscillator();
             osc.type = 'sawtooth';
@@ -328,24 +307,127 @@ export class MusicManager {
     }
 
     private drum(hit: string, t: number) {
-        if (hit === 'k') this.kick(t, 150, 45, 0.12, 0.6);
+        if (hit === 'k' || hit === 'K') this.kick(t, 160, 46, 0.32, 0.75, true);
+        if (hit === 'K' || hit === 's') this.clap(t);
         else if (hit === 't') this.kick(t, 60, 28, 0.5, 0.6);
-        else if (hit === 's') this.hiss(t, 0.22, 0.12, 1400);
-        else if (hit === 'h') this.hiss(t, 0.07, 0.03, 7000);
+        else if (hit === 'h') this.hiss(t, 0.06, 0.03, 8000);
+        else if (hit === 'o') this.hiss(t, 0.07, 0.16, 6500);
     }
 
-    private kick(t: number, from: number, to: number, length: number, volume: number) {
+    /** Sine kick with a fast pitch drop. `duck` pumps the synths out of its way. */
+    private kick(t: number, from: number, to: number, length: number, volume: number, duck = false) {
         const ctx = this.ctx!;
         const osc = ctx.createOscillator();
         const env = ctx.createGain();
-        osc.type = 'triangle';
+        osc.type = 'sine';
         osc.frequency.setValueAtTime(from, t);
-        osc.frequency.exponentialRampToValueAtTime(to, t + length);
-        env.gain.setValueAtTime(volume, t);
+        osc.frequency.exponentialRampToValueAtTime(to, t + 0.09);
+        env.gain.setValueAtTime(0.0001, t);
+        env.gain.exponentialRampToValueAtTime(volume, t + 0.003);
         env.gain.exponentialRampToValueAtTime(0.001, t + length);
         osc.connect(env).connect(this.input);
         osc.start(t);
-        osc.stop(t + length);
+        osc.stop(t + length + 0.02);
+        if (duck) {
+            const g = this.synths.gain;
+            g.cancelScheduledValues(t);
+            g.setValueAtTime(0.35, t);
+            g.setTargetAtTime(1, t + 0.02, 0.07);
+        }
+    }
+
+    /** Three quick noise bursts, like hands clapping slightly apart. */
+    private clap(t: number) {
+        for (const [d, v] of [[0, 0.12], [0.011, 0.1], [0.022, 0.16]] as const) this.band(t + d, v, d === 0.022 ? 0.14 : 0.012, 1300);
+    }
+
+    private band(t: number, volume: number, length: number, centre: number) {
+        const ctx = this.ctx!;
+        const src = ctx.createBufferSource();
+        src.buffer = this.noise;
+        const filter = ctx.createBiquadFilter();
+        filter.type = 'bandpass';
+        filter.frequency.value = centre;
+        filter.Q.value = 1.2;
+        const env = ctx.createGain();
+        env.gain.setValueAtTime(volume, t);
+        env.gain.exponentialRampToValueAtTime(0.001, t + length);
+        src.connect(filter).connect(env).connect(this.input);
+        src.start(t, Math.random() * 0.5, length + 0.01);
+    }
+
+    /** Sawtooth through a resonant low-pass whose cutoff snaps shut on every note. */
+    private acid(t: number, hz: number, length: number, cutoff: number, volume: number) {
+        const ctx = this.ctx!;
+        const osc = ctx.createOscillator();
+        osc.type = 'sawtooth';
+        osc.frequency.value = hz;
+        const filter = ctx.createBiquadFilter();
+        filter.type = 'lowpass';
+        filter.Q.value = 11;
+        filter.frequency.setValueAtTime(cutoff * 1.8, t);
+        filter.frequency.exponentialRampToValueAtTime(Math.max(120, cutoff * 0.25), t + length);
+        const env = ctx.createGain();
+        env.gain.setValueAtTime(0.0001, t);
+        env.gain.exponentialRampToValueAtTime(volume, t + 0.004);
+        env.gain.setTargetAtTime(0, t + length * 0.8, 0.02);
+        osc.connect(filter).connect(env).connect(this.synths);
+        osc.start(t);
+        osc.stop(t + length + 0.12);
+    }
+
+    /** A short saw note whose filter closes quickly. */
+    private pluck(t: number, hz: number, length: number, volume: number, echo: number, cutoff: number) {
+        const ctx = this.ctx!;
+        const osc = ctx.createOscillator();
+        osc.type = 'sawtooth';
+        osc.frequency.value = hz;
+        const filter = ctx.createBiquadFilter();
+        filter.type = 'lowpass';
+        filter.Q.value = 4;
+        filter.frequency.setValueAtTime(cutoff, t);
+        filter.frequency.exponentialRampToValueAtTime(300, t + Math.max(0.05, length));
+        const env = ctx.createGain();
+        env.gain.setValueAtTime(0.0001, t);
+        env.gain.exponentialRampToValueAtTime(volume, t + 0.003);
+        env.gain.setTargetAtTime(0, t + length * 0.7, 0.03);
+        osc.connect(filter).connect(env).connect(this.synths);
+        if (echo > 0) {
+            const send = ctx.createGain();
+            send.gain.value = echo;
+            env.connect(send).connect(this.echo);
+        }
+        osc.start(t);
+        osc.stop(t + length + 0.2);
+    }
+
+    /** Two saws a little out of tune with each other, then the bit-crusher. */
+    private lead(t: number, hz: number, length: number, volume: number, cutoff: number) {
+        const ctx = this.ctx!;
+        const filter = ctx.createBiquadFilter();
+        filter.type = 'lowpass';
+        filter.Q.value = 3;
+        filter.frequency.setValueAtTime(cutoff * 1.6, t);
+        filter.frequency.setTargetAtTime(cutoff, t, 0.06);
+        const env = ctx.createGain();
+        env.gain.setValueAtTime(0.0001, t);
+        env.gain.exponentialRampToValueAtTime(volume, t + 0.005);
+        env.gain.setTargetAtTime(volume * 0.6, t + 0.005, 0.1);
+        env.gain.setTargetAtTime(0, t + length * 0.85, 0.025);
+        filter.connect(env);
+        env.connect(this.crusher);
+        const send = ctx.createGain();
+        send.gain.value = 0.4;
+        env.connect(send).connect(this.echo);
+        for (const detune of [-10, 10]) {
+            const osc = ctx.createOscillator();
+            osc.type = 'sawtooth';
+            osc.frequency.value = hz;
+            osc.detune.value = detune + (Math.random() - 0.5) * 8;
+            osc.connect(filter);
+            osc.start(t);
+            osc.stop(t + length + 0.15);
+        }
     }
 
     private hiss(t: number, volume: number, length: number, above: number) {

@@ -10,7 +10,7 @@ This document is the definitive master record of the "Syntax Defense" tactical s
 - **Grid Resolution:** 40 Columns x 14 Rows logical; 40px native tile size.
 - **Playable Zone:** Logical Rows 1-12 (User Rows 2-13). 
 - **Forbidden Buffers:** Row 0 and Row 13 are strictly prohibited for tactical deployment or pathing.
-- **Scaling Law:** Root font size is 16px times the average of width/1600 and height/720. The stage stretches independently on X and Y to fill the window.
+- **Scaling Law:** Root font size is 16px times the average of width/1600 and height/720. The map is never stretched: Square tiles on every screen. The 40 x 14 map (1600 x 560 stage units) is scaled the same on X and Y to fit the space above the HUD bar (bottom 22% of the screen) and centred. Spare space is filled with a dimmer, unplayable continuation of the grid, so any screen shape shows whole squares.
 - **HUD Geometry:** 4 tiles high (160px); anchored below Row 0. Symmetrical 1-tile outer gutters.
 
 ---
@@ -25,8 +25,8 @@ This document is the definitive master record of the "Syntax Defense" tactical s
 
 ## 👾 3. UNIT BEHAVIOR & VISUALS (Enemy v48.0)
 - **Traversal Logic:** Each unit tracks its own distance along the path and moves at its own type's constant speed. Health never changes between levels.
-- **Formation Law:** Pairs of one type. Each level has several waves, 4 seconds apart. Pairs arrive closer together at higher levels.
-- **Intel Sync:** 1:1 Manifestation. If Intel reports 16 enemies, exactly 8 abreast pairs are enqueued and rendered.
+- **Formation Law:** Rank and file. Each wave is a series of squads: 3 to 6 ranks of one type, two abreast, ranks 0.7 tile apart, with a gap between squads. Each level has several waves, 4 seconds apart. Gaps shrink at higher levels.
+- **Intel Sync:** 1:1 Manifestation. If Intel reports 16 enemies, exactly 8 ranks of two abreast are enqueued and rendered.
 - **Visual Profile:** Two-frame pixel art from `utils/VirusArt.ts`, about 26px wide. Bosses are 72px. Always drawn upright.
 - **Traits and Bosses:** Each type has its own trait, and every 10th level has a boss. See DOC_04, section IV.
 - **Visibility:** Scale-locked to prevent pulsing animations from overwriting tactical dimensions.
@@ -52,7 +52,7 @@ This document is the definitive master record of the "Syntax Defense" tactical s
 
 ## 🛠️ RECONSTRUCTION COMMANDS
 1. **Initialize Root:** `npm install pixi.js react react-dom`
-2. **Setup Engine:** Verify `Engine.ts` initializes logical 1600x720 canvas with independent X/Y stretch.
+2. **Setup Engine:** Verify `Engine.ts` fits the 1600x560 map with one uniform scale (square tiles).
 3. **Mount Hierarchy:** 
    - Layer 0: MapManager (Grid/Path)
    - Layer 1: WaveManager (Enemies)

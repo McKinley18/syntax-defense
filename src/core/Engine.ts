@@ -1,5 +1,11 @@
 import * as PIXI from 'pixi.js';
 
+/** The playable map in stage units: 40 x 14 tiles of 40. */
+export const MAP_WIDTH = 1600;
+export const MAP_HEIGHT = 560;
+/** Share of the screen height taken by the HUD bar (TacticalHUD's HUD_HEIGHT). */
+export const HUD_SHARE = 160 / 720;
+
 /**
  * CORE ENGINE: Authoritative Resurrection Protocol
  * THE FIX: Ensures PIXI renders correctly when re-mounting after a session exit.
@@ -69,6 +75,13 @@ export class Engine {
         return this._initPromise;
     }
 
+    /** The map area in screen pixels after the last resize. */
+    public view = { scale: 1, x: 0, y: 0, width: 1600, height: 720 };
+
+    /**
+     * Square tiles on every screen: the map is scaled the same in both directions to fit the
+     * space above the HUD bar, then centred. Spare space is filled by MapManager's backdrop grid.
+     */
     public resize() {
         if (!this._initialized || !this.app.canvas.parentElement) return;
 
@@ -76,21 +89,22 @@ export class Engine {
         const width = parent.clientWidth;
         const height = parent.clientHeight;
 
-        const logicalW = 1600;
-        const logicalH = 720;
+        const fieldW = MAP_WIDTH, fieldH = MAP_HEIGHT;
+        const hud = height * HUD_SHARE;
+        const scale = Math.max(0.01, Math.min(width / fieldW, (height - hud) / fieldH));
+        const x = (width - fieldW * scale) / 2;
+        const y = Math.max(0, (height - hud - fieldH * scale) / 2);
 
-        const scaleX = width / logicalW;
-        const scaleY = height / logicalH;
-        
-        this.app.stage.scale.x = scaleX;
-        this.app.stage.scale.y = scaleY;
-        this.app.stage.x = 0;
-        this.app.stage.y = 0;
+        this.app.stage.scale.set(scale);
+        this.app.stage.x = x;
+        this.app.stage.y = y;
+        this.view = { scale, x, y, width, height };
 
         this.resizeListeners.forEach(l => l());
     }
 
     public onResize(cb: () => void) {
         this.resizeListeners.push(cb);
+        return () => { this.resizeListeners = this.resizeListeners.filter(l => l !== cb); };
     }
 }
