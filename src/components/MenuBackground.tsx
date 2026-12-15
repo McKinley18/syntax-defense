@@ -19,8 +19,10 @@ export const MenuBackground: React.FC<MenuBackgroundProps> = ({ onSyncFlicker, i
     const onFlickerRef = useRef(onSyncFlicker);
     useEffect(() => { onFlickerRef.current = onSyncFlicker; }, [onSyncFlicker]);
 
-    // The title is a failing neon tube and the room is lit by it: the grid and a cyan spill of
-    // light rise and fall with it. Mostly steady with a faint hum, now and then a stutter.
+    // The title is an ageing neon tube and the room is lit by it: the grid and a cyan spill of
+    // light rise and fall with it. Almost always steady with a faint mains shimmer. Every 12 to
+    // 30 seconds it falters: a single blink, a struggle of fast flickers, or now and then a full
+    // drop-out that takes a few tries to strike again and warms back up.
     useEffect(() => {
         let timer = 0;
         const set = (level: number) => {
@@ -28,21 +30,36 @@ export const MenuBackground: React.FC<MenuBackgroundProps> = ({ onSyncFlicker, i
             if (spillRef.current) spillRef.current.style.opacity = String(level);
             onFlickerRef.current?.(level);
         };
-        const hum = () => {
-            set(0.92 + Math.random() * 0.08);
-            timer = window.setTimeout(Math.random() < 0.06 ? stutter : hum, 120 + Math.random() * 180);
-        };
-        const stutter = () => {
-            const steps: [number, number][] = [];
-            const flashes = 2 + Math.floor(Math.random() * 4);
-            for (let i = 0; i < flashes; i++) steps.push([Math.random() * 0.3, 30 + Math.random() * 70], [0.7 + Math.random() * 0.3, 40 + Math.random() * 110]);
-            if (Math.random() < 0.25) steps.push([0.08, 250 + Math.random() * 400]); // the tube nearly dies
+        const rand = (a: number, b: number) => a + Math.random() * (b - a);
+        let nextFault = performance.now() + rand(6000, 14000);
+        const play = (steps: [number, number][]) => {
             const run = (i: number) => {
-                if (i >= steps.length) { hum(); return; }
+                if (i >= steps.length) { nextFault = performance.now() + rand(12000, 30000); hum(); return; }
                 set(steps[i][0]);
                 timer = window.setTimeout(() => run(i + 1), steps[i][1]);
             };
             run(0);
+        };
+        const fault = () => {
+            const r = Math.random();
+            if (r < 0.45) {
+                play([[rand(0.1, 0.3), rand(35, 70)], [1, 0]]); // one blink
+            } else if (r < 0.85) {
+                const steps: [number, number][] = [];
+                const n = 3 + Math.floor(Math.random() * 4);
+                for (let i = 0; i < n; i++) steps.push([rand(0.05, 0.4), rand(20, 60)], [rand(0.7, 1), rand(25, 90)]);
+                steps.push([1.05, 60], [1, 0]); // re-strikes slightly bright
+                play(steps);
+            } else {
+                const steps: [number, number][] = [[rand(0.02, 0.08), rand(400, 900)]];
+                for (let i = 0; i < 2 + Math.floor(Math.random() * 2); i++) steps.push([rand(0.6, 0.9), rand(25, 45)], [0.04, rand(80, 220)]);
+                for (const l of [0.45, 0.6, 0.75, 0.88, 1]) steps.push([l, 70]); // warms back up
+                play(steps);
+            }
+        };
+        const hum = () => {
+            set(0.965 + Math.random() * 0.035);
+            timer = window.setTimeout(performance.now() > nextFault ? fault : hum, rand(90, 170));
         };
         timer = window.setTimeout(hum, 400);
         return () => window.clearTimeout(timer);

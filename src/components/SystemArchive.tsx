@@ -104,7 +104,18 @@ const TurretIcon: React.FC<{ type: TowerType, color: string }> = ({ type, color 
 const DefenseProtocol: React.FC<{ type: TowerType }> = ({ type }) => {
     const cfg = TOWER_CONFIGS[type];
     const color = `#${cfg.color.toString(16).padStart(6, '0')}`;
-    
+    // Turret files open in order, as the player reaches each turret's level.
+    if (StateManager.instance.highestLevel < cfg.unlockLevel) return (
+        <div style={{ padding: '1.2rem', border: '1px solid #222', background: 'rgba(255,255,255,0.01)' }}>
+            <div style={{ display: 'flex', gap: '1.2rem', alignItems: 'center' }}>
+                <div style={{ width: '3rem', height: '3rem', background: '#000', border: '1px solid #222', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#333', fontWeight: 900 }}>?</div>
+                <div>
+                    <div style={{ color: '#444', fontSize: '0.9rem', fontWeight: 900 }}>ENCRYPTED_PROTOCOL</div>
+                    <div style={{ color: '#555', fontSize: '0.6rem', fontWeight: 'bold' }}>DECRYPTS AT LEVEL {cfg.unlockLevel}</div>
+                </div>
+            </div>
+        </div>
+    );
 
     return (
         <div style={{ padding: '1.2rem', border: '1px solid #00ffff33', background: 'rgba(0,255,255,0.05)' }}>
@@ -308,11 +319,11 @@ export const SystemArchive: React.FC = () => {
                             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(18rem, 1fr))', gap: '1.5rem' }}>
                                 <ThreatVector enemyType={EnemyType.GLIDER} weak="Rocket Battery blasts." />
                                 <ThreatVector enemyType={EnemyType.STRIDER} weak="Anything. Pulse Nodes are the cheapest answer." />
-                                <ThreatVector enemyType={EnemyType.WORM} weak="Focused fire that never lets it rest." />
                                 <ThreatVector enemyType={EnemyType.FRACTAL} weak="Blast weapons that catch the pieces." />
-                                <ThreatVector enemyType={EnemyType.PHANTOM} weak="Blasts and Rail Cannon shots, which hit it while faded." />
-                                <ThreatVector enemyType={EnemyType.BEHEMOTH} weak="Rail Cannon, or a Prism Beam at full heat." />
                                 <ThreatVector enemyType={EnemyType.BOSS_CRUSHER} weak="Keep some towers near the end for what it calls." />
+                                <ThreatVector enemyType={EnemyType.WORM} weak="Focused fire that never lets it rest." />
+                                <ThreatVector enemyType={EnemyType.BEHEMOTH} weak="Rail Cannon, or a Prism Beam at full heat." />
+                                <ThreatVector enemyType={EnemyType.PHANTOM} weak="Blasts and Rail Cannon shots, which hit it while faded." />
                                 <ThreatVector enemyType={EnemyType.BOSS_ROOTKIT} weak="Freeze it while you can see it. Rail shots find it when you cannot." />
                                 <ThreatVector enemyType={EnemyType.BOSS_FORKBOMB} weak="Kill it early on the path, so there is room to stop the pieces." />
                                 <ThreatVector enemyType={EnemyType.BOSS_RANSOMWARE} weak="Spread your towers out. Pierce the armor." />

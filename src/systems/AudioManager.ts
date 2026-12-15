@@ -112,17 +112,98 @@ export class AudioManager {
         src.stop(t + seconds + 0.02);
     }
 
-    /** Enter key on an old mechanical keyboard. */
+    /** Enter key: a heavy bottom-out, the stabiliser rattle, then the key coming back up. */
     public playTerminalCommand() {
-        this.hiss(0.07, 0.5, 1800, 0.8);
-        this.tone(130, 70, 0.1, 0.3, 'triangle', 0.002);
+        const r = Math.random();
+        this.hiss(0.01, 0.3, 4200, 1.5);
+        this.hiss(0.06, 0.55, 950 + r * 200, 1.3, 0.004);
+        this.tone(120, 65, 0.09, 0.22, 'triangle', 0.002, 0.004);
+        this.hiss(0.03, 0.18, 2600, 2, 0.02);
+        this.hiss(0.02, 0.12, 3200, 1.5, 0.11 + r * 0.03);
     }
 
-    /** One key press: a plastic click and a soft thock, never quite the same twice. */
-    public playTypeClick() {
-        if (!this.ready('key', 25)) return;
-        this.hiss(0.03, 0.35, 2600 + Math.random() * 1400, 1.4);
-        this.tone(170 + Math.random() * 50, 90, 0.04, 0.12, 'triangle', 0.002);
+    /**
+     * One key on a mechanical keyboard: the switch click, the bottom-out thock, then a softer click
+     * as it springs back. The space bar is deeper. Every press is slightly different.
+     * `soft` is for the computer echoing its own output: quieter, and at most about 18 a second.
+     */
+    public playKeystroke(char = 'a', soft = false) {
+        if (!this.ready(soft ? 'echo' : 'key', soft ? 55 : 22)) return;
+        const r = Math.random;
+        const v = (soft ? 0.4 : 1) * (0.8 + r() * 0.4);
+        if (char === ' ') {
+            this.hiss(0.05, 0.4 * v, 800 + r() * 200, 1.2);
+            this.tone(105 + r() * 20, 70, 0.06, 0.16 * v, 'triangle', 0.002);
+            this.hiss(0.02, 0.12 * v, 2400, 2, 0.012);
+        } else {
+            this.hiss(0.008, 0.22 * v, 4200 + r() * 1500, 1.5);
+            this.hiss(0.035, 0.32 * v, 1000 + r() * 500, 1.8, 0.004);
+            this.tone(180 + r() * 60, 110, 0.035, 0.1 * v, 'triangle', 0.002, 0.004);
+        }
+        this.hiss(0.015, 0.09 * v, 2800 + r() * 900, 1.5, 0.06 + r() * 0.04);
+    }
+
+    /** Kept for older callers: a normal key press. */
+    public playTypeClick() { this.playKeystroke('a'); }
+
+    /** Hard drive head seeking: a short run of dry ticks. */
+    public playDiskSeek() {
+        if (!this.ready('disk', 120)) return;
+        const n = 3 + Math.floor(Math.random() * 4);
+        let d = 0;
+        for (let i = 0; i < n; i++) {
+            this.hiss(0.006, 0.22, 1800 + Math.random() * 900, 3, d);
+            d += 0.025 + Math.random() * 0.05;
+        }
+    }
+
+    /** The single short beep an old PC gives when its self-test passes. */
+    public playPostBeep() { this.tone(700, 700, 0.16, 0.06, 'sine', 0.005); }
+
+    private ambience: { stop: () => void } | null = null;
+
+    /** Fan rush and mains hum under the boot screen, until stopBootAmbience. */
+    public startBootAmbience() {
+        if (this.ambience || !this.ctx || !this.masterGain) return;
+        const level = StateManager.instance.prefs.sfxVolume;
+        if (level <= 0) return;
+        const ctx = this.ctx, t = ctx.currentTime;
+        if (!this.noise) this.hiss(0.01, 0, 1000); // builds the noise buffer
+        const out = ctx.createGain();
+        out.gain.setValueAtTime(0.0001, t);
+        out.gain.exponentialRampToValueAtTime(level, t + 0.8);
+        out.connect(this.masterGain);
+        const fan = ctx.createBufferSource();
+        fan.buffer = this.noise;
+        fan.loop = true;
+        const dull = ctx.createBiquadFilter();
+        dull.type = 'lowpass';
+        dull.frequency.value = 420;
+        const fanGain = ctx.createGain();
+        fanGain.gain.value = 0.09;
+        fan.connect(dull).connect(fanGain).connect(out);
+        const hum = ctx.createOscillator();
+        hum.frequency.value = 120;
+        const humGain = ctx.createGain();
+        humGain.gain.value = 0.02;
+        hum.connect(humGain).connect(out);
+        fan.start(t);
+        hum.start(t);
+        this.ambience = {
+            stop: () => {
+                const now = ctx.currentTime;
+                out.gain.cancelScheduledValues(now);
+                out.gain.setValueAtTime(out.gain.value, now);
+                out.gain.exponentialRampToValueAtTime(0.0001, now + 0.6);
+                fan.stop(now + 0.65);
+                hum.stop(now + 0.65);
+            }
+        };
+    }
+
+    public stopBootAmbience() {
+        this.ambience?.stop();
+        this.ambience = null;
     }
 
     /** The computer printing text: quiet chip blips, at most about 20 a second. */

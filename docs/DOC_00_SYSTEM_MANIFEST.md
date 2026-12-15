@@ -1,5 +1,5 @@
 # [00] SYSTEM_MANIFEST: TOTAL_PROJECT_RECOVERY
-**VERSION:** 1.9.0 (Installable App, Turret Panel, Upbeat Soundtrack)
+**VERSION:** 1.9.1 (Enemy Rollout, Warmer Music, Keyboard Intro)
 **UPDATED:** 2026-12-14
 **STATUS:** STABLE
 **ENGINE:** PIXI.js v8.x + React v19.x
@@ -8,6 +8,14 @@
 Syntax Defense is a high-fidelity, landscape-optimized tactical simulation built on a React/PIXI hybrid stack. This manifest serves as the absolute "Penny-Perfect" restoration script for the system.
 
 ## II. RECENT DEPLOYMENTS
+### V1.9.1
+- **Enemies:** every type has a distinct speed and health that never change. One new type every three levels, leading every wave for its first three. Difficulty grows only through units and waves. See DOC_04.
+- **Music:** lower and warmer: melody, arps and stabs moved down, bit-crusher removed, 9 kHz master low-pass, phone-audible kick punch.
+- **Intro:** mechanical keyboard typing, Enter presses, backspaces, disk seeks, fan hum and a self-test beep. See DOC_01.
+- **Turret panel:** turret-coloured frame with a notch pointing at the turret, stat tiles, tier as x/3, shows how many credits an upgrade still needs, Escape closes.
+- **Menu:** removed the `ARCHITECT @ SYNTAX_CORE` text from the top-left corner. The title now behaves like ageing neon: steady with a faint shimmer, and every 12 to 30 seconds a blink, a stutter, or a drop-out that re-strikes and warms up; its glow blooms with brightness. Every 45 to 110 seconds a glitch flashes it red for two or three frames, corrupts one or two letters into look-alikes (S→5, N→И, E→Ξ), splits the colours, shakes it sideways and tints the room red. A faint CRT roll bar drifts down the screen (off with reduced motion).
+- **Archive unlocks in order:** threats are listed in the order they first appear (Glider, Strider, Fractal, Kernel Crusher, Worm, Behemoth, Phantom, then bosses) and decrypt on first encounter. Turret files stay encrypted until the player first reaches their level, tracked as the highest level reached (`syndef_progress_v1`).
+
 ### V1.9.0
 - **Installable app:** Web app manifest with PNG icons (`public/icon-*.png`, `apple-touch-icon.png`), iPhone home-screen tags in `index.html`, and an offline service worker (`public/sw.js`: pages network first, `/assets/` cache first). The menu's INSTALL APP button opens the browser's install dialog, or shows Share > Add to Home Screen steps on iPhone. It hides once installed. Code: `core/Install.ts`, `components/InstallButton.tsx`.
 - **Turret panel:** Tapping a turret opens `components/TowerPanel.tsx` beside it: tier, damage now and after upgrade, range, kills, effect, target mode, UPGRADE and RECYCLE. The HUD's centre always shows the weapon deck.

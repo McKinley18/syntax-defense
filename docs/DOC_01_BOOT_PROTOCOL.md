@@ -24,3 +24,10 @@ Every intro sound fades in and out over a few milliseconds, so none of them clic
 - **playTerminalCommand:** Enter key: a heavier click and thock.
 - **playDataChatter:** Quiet chip blips for computer output, limited to about 20 a second.
 - **playGlitch / playErrorAlarm:** Crackle over a low buzz; a two-note alarm on `[FAILED]`.
+
+
+## SOUND
+- Under the whole boot: a low fan rush and mains hum, with one self-test beep at the start.
+- The operator's lines: a mechanical key per character (click, thock, release), a deeper space bar, a backspace after typos, and a heavy Enter at the end of each command.
+- The machine's lines: the same keys, quieter and faster, as the terminal echoes output; the hard drive seeks under BIOS and loading lines.
+- Code: `AudioManager.playKeystroke`, `playTerminalCommand`, `playDiskSeek`, `playPostBeep`, `startBootAmbience`/`stopBootAmbience`.

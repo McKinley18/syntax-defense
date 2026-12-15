@@ -23,15 +23,15 @@ export interface EnemyConfig {
  */
 export const VISUAL_REGISTRY: Record<EnemyType, EnemyConfig> = {
     [EnemyType.GLIDER]: {
-        hp: 24, speed: 1.8, color: 0x00ffff, name: "GLIDER", reward: 12,
+        hp: 20, speed: 2.0, color: 0x00ffff, name: "GLIDER", reward: 10,
         trait: "Fast and fragile. Comes in swarms."
     },
     [EnemyType.STRIDER]: {
-        hp: 55, speed: 1.3, color: 0x00ff66, name: "STRIDER", reward: 25,
+        hp: 60, speed: 1.2, color: 0x00ff66, name: "STRIDER", reward: 25,
         trait: "No tricks. It just keeps walking."
     },
     [EnemyType.BEHEMOTH]: {
-        hp: 280, speed: 0.6, color: 0xff00ff, name: "BEHEMOTH", reward: 80, armor: 8,
+        hp: 300, speed: 0.6, color: 0xff00ff, name: "BEHEMOTH", reward: 80, armor: 8,
         trait: "Armored. Weak hits barely scratch it."
     },
     [EnemyType.FRACTAL]: {
@@ -40,11 +40,11 @@ export const VISUAL_REGISTRY: Record<EnemyType, EnemyConfig> = {
         trait: "Splits into 2 Gliders when killed."
     },
     [EnemyType.PHANTOM]: {
-        hp: 45, speed: 2.4, color: 0xbbccff, name: "PHANTOM", reward: 60, cloak: { every: 150, for: 45 },
+        hp: 45, speed: 2.6, color: 0xbbccff, name: "PHANTOM", reward: 60, cloak: { every: 150, for: 45 },
         trait: "Fades out. Towers cannot aim at it while faded."
     },
     [EnemyType.WORM]: {
-        hp: 140, speed: 1.0, color: 0xff8855, name: "WORM", reward: 50, regen: 0.4,
+        hp: 150, speed: 0.9, color: 0xff8855, name: "WORM", reward: 50, regen: 0.4,
         trait: "Heals itself when it is left alone."
     },
     [EnemyType.BOSS_CRUSHER]: {
@@ -53,18 +53,18 @@ export const VISUAL_REGISTRY: Record<EnemyType, EnemyConfig> = {
         boss: { taunt: "I CAN HEAR YOUR FAN SPINNING." }
     },
     [EnemyType.BOSS_ROOTKIT]: {
-        hp: 6000, speed: 0.45, color: 0x8844ff, name: "ROOTKIT", reward: 400, cloak: { every: 360, for: 100 },
+        hp: 6000, speed: 0.55, color: 0x8844ff, name: "ROOTKIT", reward: 400, cloak: { every: 360, for: 100 },
         trait: "Vanishes again and again. Blasts and rail shots still hit it.",
         boss: { taunt: "I WAS HERE BEFORE YOU LOGGED IN." }
     },
     [EnemyType.BOSS_FORKBOMB]: {
-        hp: 8000, speed: 0.4, color: 0x66dd00, name: "FORK_BOMB", reward: 400,
+        hp: 8000, speed: 0.45, color: 0x66dd00, name: "FORK_BOMB", reward: 400,
         splitsInto: { type: EnemyType.BEHEMOTH, count: 4 },
         trait: "Bursts into 4 Behemoths when killed.",
         boss: { taunt: "THERE IS ONLY ONE OF ME. FOR NOW." }
     },
     [EnemyType.BOSS_RANSOMWARE]: {
-        hp: 10000, speed: 0.4, color: 0xffbb00, name: "RANSOMWARE", reward: 400, armor: 8,
+        hp: 10000, speed: 0.3, color: 0xffbb00, name: "RANSOMWARE", reward: 400, armor: 8,
         trait: "Armored. Locks the nearest tower every few seconds.",
         boss: { taunt: "YOUR TOWERS BELONG TO ME NOW." }
     }

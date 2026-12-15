@@ -39,6 +39,7 @@ interface SaveData {
 const PREFS_KEY = 'syndef_prefs';
 const SAVE_KEY = 'syndef_save_v2';
 const ARCHIVE_KEY = 'syndef_archive_v2';
+const PROGRESS_KEY = 'syndef_progress_v1';
 
 /** Reads stored JSON. Damaged or blocked storage gives null instead of a crash. */
 function readStored(key: string): any {
@@ -96,6 +97,16 @@ export class StateManager {
         }
         const seen = readStored(ARCHIVE_KEY);
         this.discovered = new Set(Array.isArray(seen) ? seen : []);
+        const progress = readStored(PROGRESS_KEY);
+        this.highestLevel = inRange(progress?.highestLevel, 1, 9999) ? progress.highestLevel : 1;
+    }
+
+    /** Highest level ever reached on this device. The archive unlocks turret files up to it. */
+    public highestLevel = 1;
+    private reachLevel(level: number) {
+        if (level <= this.highestLevel) return;
+        this.highestLevel = level;
+        writeStored(PROGRESS_KEY, { highestLevel: level });
     }
 
     public static get instance(): StateManager {
@@ -209,6 +220,7 @@ export class StateManager {
      */
     public advanceLevel() {
         this.currentLevel++;
+        this.reachLevel(this.currentLevel);
         const grant = generateLevel(this.seed, this.currentLevel, this.gameMode).startCredits;
         const perfect = this.waveDamageTaken === 0;
         if (perfect) this.perfectLevels++;
@@ -249,6 +261,7 @@ export class StateManager {
         this.seed = d.seed;
         this.gameMode = d.gameMode;
         this.currentLevel = d.level;
+        this.reachLevel(d.level);
         this.credits = d.credits;
         this.integrity = d.integrity;
         this.totalPurged = d.totalPurged || 0;

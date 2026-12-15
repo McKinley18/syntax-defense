@@ -10,6 +10,12 @@ import { InstallButton } from './InstallButton';
  * MAIN MENU v99.25: User Session Tracking
  * DESIGN: Sequential Branding Reveal + Real-time Infiltration Timer.
  */
+const TITLE = 'SYNTAX DEFENSE';
+/** Look-alike characters a letter can corrupt into. */
+const CORRUPT: Record<string, string> = {
+    S: '5$§', Y: '¥V', N: 'И₪', T: '7†', A: '4Λ@', X: '×%#', D: 'Ð0', E: '3Ξ£', F: 'Ƒ#',
+};
+
 export const MainMenu: React.FC = () => {
     const [showBranding, setShowBranding] = useState(false);
     const [showUI, setShowUI] = useState(false);
@@ -17,7 +23,8 @@ export const MainMenu: React.FC = () => {
     const [entropy, setEntropy] = useState(0.042);
     const [kernelLogs, setKernelLogs] = useState<string[]>(["INIT_KERNEL_LINK...", "MOUNTING_FS_SECTORS...", "NEURAL_READY"]);
     const [isGlitched, setIsGlitched] = useState(false);
-    const [glitchedText, setGlitchedText] = useState("SYNTAX DEFENSE");
+    const [glitchedText, setGlitchedText] = useState(TITLE);
+    const [jitter, setJitter] = useState(0);
     
     const titleRef = useRef<HTMLHeadingElement>(null);
     const isFromSplash = StateManager.instance.previousState === AppState.TERMINAL_BOOT; // first arrival after the intro
@@ -28,12 +35,12 @@ export const MainMenu: React.FC = () => {
             const activeColor = isGlitched ? '#ff3300' : 'var(--neon-cyan)';
             const shadowColor = isGlitched ? '#880000' : '#008888';
             const blockShadow = `0 1px 0 ${shadowColor}, 0 2px 0 ${shadowColor}, 0 3px 0 ${shadowColor}, 0 4px 0 ${shadowColor}, 0 8px 15px rgba(0,0,0,0.8)`;
-            const neonGlow = `0 0 15px ${activeColor}, 0 0 30px ${activeColor}`;
-            if (alpha < 0.9) {
-                titleRef.current.style.textShadow = `${blockShadow}, 0 0 8px ${activeColor}`;
-            } else {
-                titleRef.current.style.textShadow = `${blockShadow}, ${neonGlow}`;
-            }
+            // The glow grows with the tube's brightness, the way real neon blooms.
+            const glow = Math.max(0, Math.min(1, (alpha - 0.3) / 0.7));
+            const neonGlow = `0 0 ${4 + 11 * glow}px ${activeColor}, 0 0 ${8 + 24 * glow}px ${activeColor}`;
+            // Glitch frames split the colour channels.
+            const split = isGlitched ? ', -3px 0 0 rgba(255,0,60,0.8), 3px 0 0 rgba(0,255,255,0.5)' : '';
+            titleRef.current.style.textShadow = `${blockShadow}, ${neonGlow}${split}`;
             titleRef.current.style.color = isGlitched ? '#ff3300' : 'var(--neon-cyan)';
         }
     }, [isGlitched]);
@@ -49,22 +56,35 @@ export const MainMenu: React.FC = () => {
         const utv = setInterval(() => setUptime(prev => prev + 1), 1000);
         const etv = setInterval(() => setEntropy(prev => Math.max(0, prev + (Math.random()*0.01 - 0.005))), 2000);
 
+        // Every 45 to 110 seconds the signal corrupts for a moment: the title flashes red, one or
+        // two letters turn into corrupted look-alikes, and it shakes sideways. Two or three frames.
+        let gt: ReturnType<typeof setTimeout>;
+        let alive = true;
+        const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
         const runGlitch = async () => {
-            const symbols = "!@#$%&*<>[]{}01";
-            const original = "SYNTAX DEFENSE";
-            setIsGlitched(true);
-            AudioManager.getInstance().playDataChatter();
-            const scrambled = original.split('').map(char => {
-                if (char === ' ') return ' ';
-                return Math.random() < 0.25 ? symbols[Math.floor(Math.random() * symbols.length)] : char;
-            }).join('');
-            setGlitchedText(scrambled);
-            await new Promise(r => setTimeout(r, 60 + Math.random() * 60));
-            setIsGlitched(false);
-            setGlitchedText(original);
-            setTimeout(runGlitch, 30000 + Math.random() * 90000);
+            const chars = TITLE.split('');
+            const letters = chars.map((c, i) => (c === ' ' ? -1 : i)).filter(i => i >= 0);
+            const count = Math.random() < 0.7 ? 1 : 2;
+            for (let k = 0; k < count; k++) {
+                const i = letters[Math.floor(Math.random() * letters.length)];
+                const options = CORRUPT[chars[i]] ?? '#%&';
+                chars[i] = options[Math.floor(Math.random() * options.length)];
+            }
+            const corrupted = chars.join('');
+            AudioManager.getInstance().playGlitch();
+            const frames = 2 + Math.floor(Math.random() * 2);
+            for (let f = 0; f < frames && alive; f++) {
+                setIsGlitched(true); setGlitchedText(corrupted); setJitter((Math.random() < 0.5 ? -1 : 1) * (2 + Math.random() * 5));
+                await sleep(50 + Math.random() * 80);
+                if (!alive) return;
+                setIsGlitched(false); setGlitchedText(f < frames - 1 && Math.random() < 0.5 ? corrupted : TITLE); setJitter(0);
+                await sleep(40 + Math.random() * 90);
+            }
+            if (!alive) return;
+            setGlitchedText(TITLE);
+            gt = setTimeout(runGlitch, 45000 + Math.random() * 65000);
         };
-        const gt = setTimeout(runGlitch, 15000);
+        gt = setTimeout(runGlitch, 20000 + Math.random() * 15000);
 
         const logPool = ["PKT_RECV: 0x884", "LINK_SYNC: 94%", "THREAD_IDLE: 0", "CACHE_PURGE: OK", "GATE_OPEN: 5173", "BUFFER_CLEAN", "CORE_THERMAL: 34C", "AUTH_VERIFIED"];
         const ltv = setInterval(() => {
@@ -72,7 +92,7 @@ export const MainMenu: React.FC = () => {
         }, 1200);
 
         return () => {
-            clearTimeout(t1); clearTimeout(t2); clearTimeout(gt); clearInterval(utv); clearInterval(etv); clearInterval(ltv);
+            alive = false; clearTimeout(t1); clearTimeout(t2); clearTimeout(gt); clearInterval(utv); clearInterval(etv); clearInterval(ltv);
         };
     }, [isFromSplash]);
 
@@ -107,12 +127,12 @@ export const MainMenu: React.FC = () => {
             position: 'relative', overflow: 'hidden', alignItems: 'center'
         }}>
             <MenuBackground onSyncFlicker={handleSyncMirror} isVisible={showBranding} />
+            {/* A slow bright band rolling down the screen, like an old CRT */}
+            <div className="menu-roll-bar" />
+            {/* Glitch frames tint the whole room red for an instant */}
+            <div style={{ position: 'absolute', inset: 0, zIndex: 5, pointerEvents: 'none', background: 'radial-gradient(ellipse at 50% 25%, rgba(255,30,0,0.18), rgba(255,0,0,0.04) 60%, transparent)', opacity: isGlitched ? 1 : 0 }} />
             
             <div style={{ position: 'absolute', inset: 0, padding: '1.5rem 2.5rem', pointerEvents: 'none', zIndex: 100, opacity: showUI ? 0.8 : 0, transition: 'opacity 2s ease-in' }}>
-                <div style={{ position: 'absolute', top: '1.5rem', left: '2.5rem', fontSize: '0.8rem', fontWeight: 900, color: 'var(--neon-cyan)', letterSpacing: '1px', opacity: 0.4 }}>
-                    ARCHITECT @ SYNTAX_CORE:~/ROOT$ [LINK_V88.3]
-                </div>
-
                 <div style={{ position: 'absolute', top: '1.5rem', right: '2.5rem', textAlign: 'right', fontSize: '0.75rem', display: 'flex', flexDirection: 'column', gap: '0.5rem', fontWeight: 900, opacity: 0.4 }}>
                     <div style={{ display: 'flex', gap: '0.6rem', justifyContent: 'flex-end' }}>SESSION_UPTIME: <span style={{ color: '#fff' }}>{formatUptime(uptime)}</span></div>
                     <div style={{ display: 'flex', gap: '0.6rem', justifyContent: 'flex-end' }}>ENTROPY: <span style={{ color: isGlitched ? '#ff3300' : 'var(--neon-cyan)' }}>{entropy.toFixed(3)}%</span></div>
@@ -128,7 +148,7 @@ export const MainMenu: React.FC = () => {
             <div style={{ height: '8rem', display: 'flex', alignItems: 'center', justifyContent: 'center', perspective: '1200px', zIndex: 10, marginTop: '10vh', opacity: showBranding ? 1 : 0, transition: 'opacity 1s ease-in' }}>
                 <h1 ref={titleRef} style={{ 
                     fontSize: '5.5rem', fontWeight: 900, letterSpacing: '1.2rem', color: 'var(--neon-cyan)',
-                    transform: 'rotateX(25deg) skewX(-2deg)', transformStyle: 'preserve-3d',
+                    transform: `translateX(${jitter}px) rotateX(25deg) skewX(-2deg)`, transformStyle: 'preserve-3d',
                     transition: 'color 0.1s',
                     wordSpacing: '-3rem'
                 }}>

@@ -6,6 +6,8 @@ type Scene = 'MENU' | 'PREP' | 'BATTLE' | 'BOSS' | 'SILENT';
 const TRACKS_KEY = 'syntax_enabled_tracks';
 const STEPS = 16;
 const LOOKAHEAD = 0.2;
+/** The songs are written an octave high; the lead plays them this many semitones lower. */
+const LEAD_DROP = 12;
 const SEMITONES: Record<string, number> = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
 
 const midiToHz = (m: number) => 440 * Math.pow(2, (m - 69) / 12);
@@ -49,7 +51,7 @@ const BOSS = parse(BOSS_SONG);
 /**
  * MUSIC MANAGER
  * Plays tracker-style songs as upbeat techno (kick, clap, hats, acid bass, offbeat stabs, plucks,
- * crushed lead),
+ * warm saw lead), kept in the middle register so it sounds full on phone speakers,
  * and changes with the game:
  * sparse while building, full in battle, its own theme for bosses, and a heartbeat when
  * the Kernel is close to failing.
@@ -59,7 +61,6 @@ export class MusicManager {
     private ctx: BaseAudioContext | null = null;
     private input!: GainNode;       // all voices
     private synths!: GainNode;      // everything but drums: ducked by each kick
-    private crusher!: WaveShaperNode; // lead bit-crusher
     private echo!: GainNode;        // send to the echo
     private filter!: BiquadFilterNode;
     private output!: GainNode;      // volume
@@ -102,7 +103,7 @@ export class MusicManager {
         this.input.gain.value = 0.7; // headroom, so full volume does not distort
         this.filter = ctx.createBiquadFilter();
         this.filter.type = 'lowpass';
-        this.filter.frequency.value = 16000; // open: lowered only while paused
+        this.filter.frequency.value = 9000; // takes the fizz off the top; lowered further while paused
         const limiter = ctx.createDynamicsCompressor();
         limiter.threshold.value = -14;
         limiter.ratio.value = 6;
@@ -124,12 +125,6 @@ export class MusicManager {
 
         this.synths = ctx.createGain();
         this.synths.connect(this.input);
-        // 5-bit steps on the lead: the hard, digital edge.
-        this.crusher = ctx.createWaveShaper();
-        const curve = new Float32Array(1024);
-        for (let i = 0; i < curve.length; i++) curve[i] = Math.round((i / 511.5 - 1) * 16) / 16;
-        this.crusher.curve = curve;
-        this.crusher.connect(this.synths);
 
         this.noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
         const data = this.noise.getChannelData(0);
@@ -228,7 +223,7 @@ export class MusicManager {
     private updateFilter() {
         if (!this.ctx) return;
         const muffled = StateManager.instance.isPaused && this.previewBars === 0;
-        this.filter.frequency.setTargetAtTime(muffled ? 450 : 16000, this.ctx.currentTime, 0.15);
+        this.filter.frequency.setTargetAtTime(muffled ? 450 : 9000, this.ctx.currentTime, 0.15);
     }
 
     // --- ONE SIXTEENTH NOTE ---
@@ -255,25 +250,27 @@ export class MusicManager {
             this.acid(t, midiToHz(36 + song.roots[bar] + interval), stepTime * 0.9, 300 + sweep * 2200, 0.32 * accent);
         }
 
-        // Arpeggio: short filtered saw plucks bouncing through the echo, an octave up for sparkle
+        // Arpeggio: short filtered saw plucks bouncing through the echo, in the middle register
         if (song.arp > 0 && pos % song.arp === 0) {
             const order = [0, 1, 2, 3, 2, 1];
             const tone = tones[order[Math.floor(this.step / song.arp) % order.length]];
-            this.pluck(t, midiToHz(72 + tone), stepTime * song.arp * 0.8, full ? 0.05 : 0.07, 0.45, 3200);
+            this.pluck(t, midiToHz(60 + tone), stepTime * song.arp * 0.8, full ? 0.05 : 0.065, 0.4, 1800);
         }
 
         // Offbeat chord stabs: the lift of house and techno, on the "and" of every beat
         if (full && pos % 4 === 2) {
-            for (let i = 0; i < 3; i++) this.pluck(t, midiToHz(60 + tones[i]), stepTime * 1.2, 0.03, 0.25, 2400);
+            for (let i = 0; i < 3; i++) this.pluck(t, midiToHz(48 + tones[i]), stepTime * 1.2, 0.045, 0.2, 1300);
         }
 
-        // Lead: bit-crushed detuned saws; rests on every other pass while building
+        // Lead: warm detuned saws an octave below the written notes, where phone speakers sound
+        // best and nothing whistles. Rests on every other pass while building.
         const note = song.notes[bar][pos];
         if (note.steps > 0 && (full || repeat % 2 === 1)) {
-            const bright = 900 + (1 - song.duty) * 3000;
-            this.lead(t, midiToHz(note.midi), stepTime * note.steps, full ? 0.12 : 0.08, bright);
+            const midi = note.midi - LEAD_DROP;
+            const warmth = 700 + (1 - song.duty) * 1100;
+            this.lead(t, midiToHz(midi), stepTime * note.steps, full ? 0.1 : 0.07, warmth);
             // Second time round a quieter voice shadows it a tritone below
-            if (full && repeat % 4 === 3 && note.steps >= 3) this.pluck(t, midiToHz(note.midi - 6), stepTime * note.steps, 0.035, 0.6, 1200);
+            if (full && repeat % 4 === 3 && note.steps >= 3) this.pluck(t, midiToHz(midi - 6), stepTime * note.steps, 0.03, 0.5, 1000);
         }
 
         if (full) this.drum(song.drums[bar % song.drums.length][pos], t);
@@ -316,8 +313,8 @@ export class MusicManager {
         if (hit === 'k' || hit === 'K') this.kick(t, 160, 46, 0.32, 0.75, true);
         if (hit === 'K' || hit === 's') this.clap(t);
         else if (hit === 't') this.kick(t, 60, 28, 0.5, 0.6);
-        else if (hit === 'h') this.hiss(t, 0.06, 0.03, 8000);
-        else if (hit === 'o') this.hiss(t, 0.07, 0.16, 6500);
+        else if (hit === 'h') this.hiss(t, 0.035, 0.025, 7000);
+        else if (hit === 'o') this.hiss(t, 0.04, 0.12, 6000);
     }
 
     /** Sine kick with a fast pitch drop. `duck` pumps the synths out of its way. */
@@ -334,6 +331,20 @@ export class MusicManager {
         osc.connect(env).connect(this.input);
         osc.start(t);
         osc.stop(t + length + 0.02);
+        if (duck) {
+            // Phone speakers cannot play the low thump, so add a short punch they can.
+            const body = ctx.createOscillator();
+            const benv = ctx.createGain();
+            body.type = 'triangle';
+            body.frequency.setValueAtTime(260, t);
+            body.frequency.exponentialRampToValueAtTime(120, t + 0.05);
+            benv.gain.setValueAtTime(0.0001, t);
+            benv.gain.exponentialRampToValueAtTime(volume * 0.35, t + 0.002);
+            benv.gain.exponentialRampToValueAtTime(0.001, t + 0.07);
+            body.connect(benv).connect(this.input);
+            body.start(t);
+            body.stop(t + 0.08);
+        }
         if (duck) {
             const g = this.synths.gain;
             g.cancelScheduledValues(t);
@@ -407,13 +418,13 @@ export class MusicManager {
         osc.stop(t + length + 0.2);
     }
 
-    /** Two saws a little out of tune with each other, then the bit-crusher. */
+    /** Two saws a little out of tune with each other through a soft low-pass. */
     private lead(t: number, hz: number, length: number, volume: number, cutoff: number) {
         const ctx = this.ctx!;
         const filter = ctx.createBiquadFilter();
         filter.type = 'lowpass';
-        filter.Q.value = 3;
-        filter.frequency.setValueAtTime(cutoff * 1.6, t);
+        filter.Q.value = 1.5;
+        filter.frequency.setValueAtTime(cutoff * 1.5, t);
         filter.frequency.setTargetAtTime(cutoff, t, 0.06);
         const env = ctx.createGain();
         env.gain.setValueAtTime(0.0001, t);
@@ -421,7 +432,7 @@ export class MusicManager {
         env.gain.setTargetAtTime(volume * 0.6, t + 0.005, 0.1);
         env.gain.setTargetAtTime(0, t + length * 0.85, 0.025);
         filter.connect(env);
-        env.connect(this.crusher);
+        env.connect(this.synths);
         const send = ctx.createGain();
         send.gain.value = 0.4;
         env.connect(send).connect(this.echo);

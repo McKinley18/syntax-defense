@@ -61,10 +61,13 @@ export const BootSequence: React.FC = () => {
             await wait(450);
             if (cancelled) return;
             setTerminalReady(true);
+            const audio = AudioManager.getInstance();
+            audio.startBootAmbience();
+            audio.playPostBeep();
             runScript();
         };
         boot();
-        return () => { cancelled = true; finished.current = true; };
+        return () => { cancelled = true; finished.current = true; AudioManager.getInstance().stopBootAmbience(); };
     }, []);
 
     useEffect(() => {
@@ -150,12 +153,15 @@ export const BootSequence: React.FC = () => {
             if (p.delay) await new Promise(r => setTimeout(r, p.delay));
             if (finished.current) return;
 
+            // The machine checking its hardware: the disk seeks under the BIOS lines.
+            if (/OK|DONE|MOUNT|SCANNING|NOMINAL/.test(p.text) && !p.isUser) audio.playDiskSeek();
+
             if (p.text === "PROGRESS_LOADER") {
                 setShowRecovery(true);
                 for (let prg = 0; prg <= 100; prg += 2) {
                     if (finished.current) return;
                     setInternalProgress(prg);
-                    if (prg % 8 === 0) audio.playDataChatter();
+                    if (prg % 16 === 0) audio.playDiskSeek();
                     await new Promise(r => setTimeout(r, 25));
                 }
                 setShowRecovery(false);

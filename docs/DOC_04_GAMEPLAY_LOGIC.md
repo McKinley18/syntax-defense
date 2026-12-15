@@ -91,3 +91,25 @@ From level 50, two bosses arrive together: Crusher and Rootkit, then Rootkit and
 - All timing runs on game frames, so pausing and 2X speed do not change the outcome of a wave.
 - Long frames are split into steps of at most 2 frames.
 - The game ends as soon as integrity reaches 0.
+
+
+## ENEMY ROSTER (V1.9.1)
+Every type has its own fixed speed and health. They never change; later levels only add units and waves.
+
+| Type | Health | Speed | First level | Notes |
+|---|---|---|---|---|
+| Phantom | 45 | 2.6 | 17 | Fades out; towers cannot aim at it while faded |
+| Glider | 20 | 2.0 | 1 | Fragile swarm |
+| Fractal | 90 | 1.5 | 7 | Splits into 2 Gliders |
+| Strider | 60 | 1.2 | 4 | Plain walker |
+| Worm | 150 | 0.9 | 11 | Heals when left alone |
+| Behemoth | 300 | 0.6 | 14 | Armor 8 |
+| Rootkit (boss) | 6000 | 0.55 | 20 | |
+| Fork Bomb (boss) | 8000 | 0.45 | 30 | |
+| Kernel Crusher (boss) | 3500 | 0.4 | 10 | |
+| Ransomware (boss) | 10000 | 0.3 | 40 | Armor 8 |
+
+- **Rollout:** one new type every three levels (`ENEMY_UNLOCK` in `core/Level.ts`). For its first three levels the new type fills half of every wave; the rest is drawn from types already met.
+- **Growth:** units per wave `ceil((4 + floor(L/2)) × 1.25 in Hardcore)`, waves `2 + floor((L-1)/2)`. The old threat-matching swap was removed, so the mix no longer shifts toward tougher types.
+- **Credits:** the grant curve (levels 1/3/5/10 now 400/650/940/1750) is scaled by the drawn mix's threat against an even mix, clamped to 0.85–1.25.
+- **Simulated campaigns (80 runs each, Standard):** median last level reached — average player 31, greedy player 22, weak player 12. Single levels 14–24 from a fresh grant: 24–30 of 30 won.

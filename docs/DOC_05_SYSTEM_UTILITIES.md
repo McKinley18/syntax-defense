@@ -23,7 +23,7 @@
 
 ## IV. MUSIC
 - **Songs:** Written as note patterns in `systems/Songs.ts`: five level tracks, a menu theme and a boss theme. There are no audio files.
-- **Sound:** Upbeat techno, all synthesised: four-on-the-floor sine kick that pumps (ducks) the synths, claps, closed and open hats, offbeat chord stabs, resonant acid bass with an 8-bar filter sweep, bright saw arpeggios through an echo, and a bit-crushed lead of two detuned saws. Level songs are in major keys, 124 to 140 BPM; the menu is 112 BPM; the boss song stays dark at 150 BPM.
+- **Sound:** Upbeat techno, all synthesised and kept in the middle register so it sounds full, not shrill, on phone speakers: four-on-the-floor kick (sine thump plus a short punch phones can play) that pumps the synths, claps, soft hats, offbeat chord stabs, resonant acid bass with an 8-bar filter sweep, mid-range saw arpeggios through an echo, and a warm lead of two detuned saws played an octave below the written notes. A 9 kHz master low-pass takes off any fizz. Level songs are in major keys, 124 to 140 BPM; the menu is 112 BPM; the boss song stays dark at 150 BPM.
 - **Reacts to the game:** thin while building, full in battle, its own theme from the moment a boss arrives, muffled while paused, a heartbeat at 30% integrity or less, and silence on the crash screen.
 - **Rotation:** A level track changes after four passes. Tracks can be turned off or previewed in System Diagnostics.
 

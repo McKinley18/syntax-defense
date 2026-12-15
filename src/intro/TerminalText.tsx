@@ -43,9 +43,6 @@ const TerminalText = ({
       if (isCancelled) return;
       setIsTyping(true);
 
-      if (isCommand) {
-          AudioManager.getInstance().playTerminalCommand();
-      }
 
       while (i < text.length) {
         if (isCancelled) return;
@@ -56,9 +53,10 @@ const TerminalText = ({
                 const keys = "asdfghjklqwertyuiop";
                 const typo = keys[Math.floor(Math.random() * keys.length)];
                 setDisplayedText(currentStr + typo);
-                AudioManager.getInstance().playTypeClick();
+                AudioManager.getInstance().playKeystroke(typo);
                 await wait(150 + Math.random() * 100);
                 setDisplayedText(currentStr);
+                AudioManager.getInstance().playKeystroke('a'); // backspace
                 await wait(100 + Math.random() * 50);
             }
 
@@ -73,19 +71,15 @@ const TerminalText = ({
         currentStr += text[i];
         setDisplayedText(currentStr);
         
-        // --- REALISTIC AUDIO SYNC ---
-        if (text[i] !== ' ') {
-            if (humanTyping) {
-                AudioManager.getInstance().playTypeClick(); // Mechanical
-            } else {
-                AudioManager.getInstance().playDataChatter(); // Tech Blip
-            }
-        }
+        // The operator's keys at full strength; the machine's own output as quieter, faster typing.
+        if (humanTyping) AudioManager.getInstance().playKeystroke(text[i]);
+        else if (text[i] !== ' ') AudioManager.getInstance().playKeystroke(text[i], true);
 
         i++;
       }
 
       if (!isCancelled) {
+          if (humanTyping) { await wait(140 + Math.random() * 120); if (!isCancelled) AudioManager.getInstance().playTerminalCommand(); }
           setIsFinished(true);
           setIsTyping(false);
           if (onCompleteRef.current && !hasCompleted.current) {

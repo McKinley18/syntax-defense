@@ -6,8 +6,11 @@ import { BOSS_ORDER, EnemyType, VISUAL_REGISTRY } from '../VisualRegistry';
  * map, enemies and credits, so a saved game resumes on the level it left.
  *
  * Design rules:
- *  - Every level has a new random map and a random enemy mix.
- *  - Enemy health and speed never change. Later levels add waves and units.
+ *  - Every level has a new random map.
+ *  - Each enemy type has its own fixed speed and health, which never change.
+ *  - Enemy types arrive one at a time, three levels apart. A new type leads every wave
+ *    for its first three levels, so the player learns it before the next one comes.
+ *  - Difficulty grows only through more units per wave and more waves.
  *  - Credits are calculated from the level that was generated.
  */
 export type GameMode = 'STANDARD' | 'HARDCORE';
@@ -32,10 +35,22 @@ export const WAVE_GAP = 240; // frames between waves (4 seconds)
 export const BANK_LIMIT = 0.25; // share of the next grant that can be carried over
 export const PERFECT_BONUS = 0.05; // share of the next grant for a level with no damage
 
-const ENEMY_UNLOCK: [EnemyType, number][] = [
-    [EnemyType.GLIDER, 1], [EnemyType.STRIDER, 1], [EnemyType.FRACTAL, 3],
-    [EnemyType.WORM, 4], [EnemyType.BEHEMOTH, 6], [EnemyType.PHANTOM, 8]
+/** First level for each enemy type. Each gets three levels to itself as the newest threat. */
+export const ENEMY_UNLOCK: [EnemyType, number][] = [
+    [EnemyType.GLIDER, 1], [EnemyType.STRIDER, 4], [EnemyType.FRACTAL, 7],
+    [EnemyType.WORM, 11], [EnemyType.BEHEMOTH, 14], [EnemyType.PHANTOM, 17]
 ];
+/** Levels a new type leads every wave. */
+export const DEBUT_LEVELS = 3;
+/** Share of each wave the debuting type takes. */
+const DEBUT_SHARE = 0.5;
+
+/** Enemy types available on a level, and the one debuting there (if any). */
+export function rosterFor(level: number): { unlocked: EnemyType[]; debut: EnemyType | null } {
+    const open = ENEMY_UNLOCK.filter(([, l]) => level >= l);
+    const [newest, from] = open[open.length - 1];
+    return { unlocked: open.map(([t]) => t), debut: open.length > 1 && level < from + DEBUT_LEVELS ? newest : null };
+}
 
 /** Extra weight for traits that make a unit harder to kill than its health suggests. */
 const TRAIT_WEIGHT: Partial<Record<EnemyType, number>> = {
@@ -138,32 +153,20 @@ function march(squads: EnemyType[][], budget: number): SpawnGroup[] {
 
 function generateWaves(level: number, mode: GameMode, rng: () => number): SpawnGroup[][] {
     const pick = <T,>(a: T[]): T => a[Math.floor(rng() * a.length)];
-    const unlocked = ENEMY_UNLOCK.filter(([, l]) => level >= l).map(([t]) => t);
+    const { unlocked, debut } = rosterFor(level);
     const rows = rowsPerWave(level, mode);
 
-    // Each wave draws from its own random shortlist, so waves feel different.
-    const themes: EnemyType[][] = [];
+    // Each wave draws from its own random shortlist of two or three types, so waves feel
+    // different. A debuting type is in every wave and fills half of it.
     const waves: EnemyType[][] = [];
     for (let w = 0; w < waveCount(level); w++) {
-        const pool = [...unlocked];
+        const pool = unlocked.filter(t => t !== debut);
         const theme: EnemyType[] = [];
-        const size = Math.min(pool.length, 2 + Math.floor(rng() * 2));
+        const size = Math.min(pool.length, 1 + Math.floor(rng() * 2) + (debut ? 0 : 1));
         while (theme.length < size) theme.push(pool.splice(Math.floor(rng() * pool.length), 1)[0]);
-        themes.push(theme);
-        waves.push(Array.from({ length: rows }, () => pick(theme)));
-    }
-
-    // Swap units until the total threat matches the level. The mix stays random,
-    // but a lucky or unlucky draw cannot make a level easier than the one before.
-    const total = rows * waves.length;
-    const target = total * Math.min(52 + 7 * (level - 1), 135);
-    let sum = waves.reduce((s, w) => s + w.reduce((a, t) => a + threatOf(t), 0), 0);
-    for (let i = 0; i < total * 40 && Math.abs(sum - target) > target * 0.02; i++) {
-        const w = Math.floor(rng() * waves.length);
-        const r = Math.floor(rng() * rows);
-        const candidate = pick(i < total * 10 ? themes[w] : unlocked);
-        const next = sum - threatOf(waves[w][r]) + threatOf(candidate);
-        if (Math.abs(next - target) < Math.abs(sum - target)) { waves[w][r] = candidate; sum = next; }
+        const lead = debut ? Math.round(rows * DEBUT_SHARE) : 0;
+        const ranks = [...Array(lead).fill(debut), ...Array.from({ length: rows - lead }, () => pick(theme))];
+        waves.push(ranks);
     }
 
     const budget = rows * rowInterval(level) * SQUAD_PACE;
@@ -185,11 +188,17 @@ function generateWaves(level: number, mode: GameMode, rng: () => number): SpawnG
  * The curve was fitted by running simulated players through the real game code
  * (see docs/DOC_04_GAMEPLAY_LOGIC.md). Re-check it after changing tower or enemy stats.
  */
-const GRANTS: [level: number, credits: number][] = [[1, 450], [3, 780], [5, 1120], [10, 1900], [15, 2580], [20, 3100], [30, 3850]];
+const GRANTS: [level: number, credits: number][] = [[1, 400], [3, 650], [5, 940], [10, 1750], [15, 2580], [20, 3100], [30, 3850]];
 const GRANT_PER_LEVEL_AFTER = 55;
 const BOSS_LEVEL_BONUS = 1.15;
 
-function creditsFor(level: number, mode: GameMode): { start: number, kills: number } {
+/** Average threat of one rank on a level, if its types were drawn evenly. */
+const expectedThreat = (level: number) => {
+    const { unlocked } = rosterFor(level);
+    return unlocked.reduce((s, t) => s + threatOf(t), 0) / unlocked.length;
+};
+
+function creditsFor(level: number, mode: GameMode, waves: SpawnGroup[][]): { start: number, kills: number } {
     const last = GRANTS[GRANTS.length - 1];
     let start = last[1] + (level - last[0]) * GRANT_PER_LEVEL_AFTER;
     const next = GRANTS.findIndex(([l]) => l >= level);
@@ -198,6 +207,11 @@ function creditsFor(level: number, mode: GameMode): { start: number, kills: numb
         const [l0, c0] = GRANTS[next - 1], [l1, c1] = GRANTS[next];
         start = c0 + (c1 - c0) * (level - l0) / (l1 - l0);
     }
+    // A draw heavy in tough types pays a little more, a light one a little less.
+    const normal = waves.slice(0, waveCount(level));
+    const ranks = normal.reduce((n, w) => n + w.length, 0);
+    const actual = normal.reduce((s, w) => s + w.reduce((a, g) => a + threatOf(g.type), 0), 0) / ranks;
+    start *= Math.min(1.25, Math.max(0.85, actual / expectedThreat(level)));
     if (bossesFor(level).length > 0) start *= BOSS_LEVEL_BONUS;
     if (mode === 'HARDCORE') start *= 1.1;
     return { start: Math.round(start / 10) * 10, kills: Math.round(start * 0.4) };
@@ -207,7 +221,7 @@ export function generateLevel(seed: number, level: number, mode: GameMode): Leve
     const rng = createRng(seed ^ Math.imul(level, 0x9E3779B1));
     const path = generatePath(rng);
     const waves = generateWaves(level, mode, rng);
-    const credits = creditsFor(level, mode);
+    const credits = creditsFor(level, mode, waves);
     return {
         level, mode, path, waves, bosses: bossesFor(level),
         totalEnemies: waves.reduce((s, w) => s + w.reduce((a, g) => a + g.count, 0), 0),
